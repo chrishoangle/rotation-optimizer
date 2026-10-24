@@ -16,7 +16,7 @@ import { IconName, icon } from "./icons";
 import { TOUR_STEPS, openTour, tourSeen, tourStep } from "./tour";
 import {
   saveEvent, EventState, FAM_COLUMNS, HOST_COLUMNS, applySpelling, checkInputs, famLocations, fingerprint, hasStarted, isCurrent, loadEvent,
-  maxRounds, nearMisses, newEvent, normalizeState, normalizeTable, stepFreeFams,
+  handoffEvent, maxRounds, nearMisses, newEvent, normalizeState, normalizeTable, stepFreeFams,
 } from "./event";
 import { explainPairing } from "./explain";
 import { hostCardsHtml, runSheetHtml, seatingChartHtml, tableNumbers, tableTentsHtml } from "./export";
@@ -103,7 +103,7 @@ let confirmNew = false; // "Start another dinner" asked, waiting for a yes
 let leaveRun = false; // "Back to planning" tapped during a round
 let swapSaved = false;
 let opened: { plan: EventPlan | null; docs: Set<string> } = { plan: null, docs: new Set() }; // printouts opened one at a time, for this schedule
-let phone: { link: string; copied: boolean } | null = null;
+let phone: { link: string; copied: boolean; who: "phone" | "team" } | null = null;
 let undoSnap: { label: string; json: string } | null = null;
 let undoTimer = 0;
 // Schedule
@@ -324,7 +324,8 @@ function eventMenu(): HTMLElement {
         h("label", { for: "c-open", className: "c-menu-label", tabindex: 0 }, openInput("c-open"), "Open a saved event"),
         hasPeople(s) && !ctx.inPractice() ? h("button", { onclick: () => { menu = false; go("home"); confirmNew = true; render(); } }, "Start another dinner") : null,
         s.plan ? h("button", { onclick: () => { menu = false; startPhone(); } }, "Send to your phone") : null,
-        s.plan ? h("button", { onclick: () => go("wrap") }, "Wrap up and save for next year") : null),
+        hasPeople(s) && !ctx.inPractice() ? h("button", { onclick: () => { menu = false; startPhone("team"); } }, "Share with a co-coordinator") : null,
+        s.plan ? h("button", { onclick: () => { menu = false; go("wrap"); } }, "Wrap up and save for next year") : null),
       group("Help",
         h("button", { onclick: startTour }, "Take the 2-minute tour"),
         h("button", { onclick: () => { menu = false; openPage(coordinatorGuideHtml(s.title)); } }, "Print a one-page guide")),
@@ -558,11 +559,11 @@ function emptyPage(what: "schedule" | "print" | "run"): HTMLElement {
 }
 
 /** "Send to your phone": a link that opens this event on another device. */
-async function startPhone(): Promise<void> {
+async function startPhone(who: "phone" | "team" = "phone"): Promise<void> {
   go("home");
-  phone = { link: "", copied: false };
+  phone = { link: "", copied: false, who };
   render();
-  phone = { link: await ctx.phoneLink(), copied: false };
+  phone = { link: await ctx.phoneLink(), copied: false, who };
   render();
 }
 
@@ -570,15 +571,17 @@ function phonePanel(): HTMLElement | null {
   if (!phone) return null;
   const qr = h("div", { className: "c-qr", "aria-hidden": "true" });
   if (phone.link && phone.link.length < 2800) qr.innerHTML = qrSvg(phone.link);
-  return h("div", { className: "c-card c-phone" },
-    h("h2", {}, "Send this dinner to your phone"),
+  const team = phone.who === "team";
+  return h("div", { className: "c-card c-phone", "data-k": `share-${phone.who}` },
+    h("h2", {}, team ? "Share with a co-coordinator" : "Send this dinner to your phone"),
     !phone.link ? h("p", { className: "c-help" }, "Making the link\u2026") : h("div", {},
-      qr.innerHTML ? [qr, h("p", { className: "c-help" }, "Point your phone's camera at the code.")] : h("p", { className: "c-help" }, "Copy the link and send it to yourself (text or email), then open it on your phone."),
+      team ? h("p", { className: "c-help" }, "Send this link to your co-coordinator by text or email. It opens their own copy of the dinner, ready to work on. When either of you changes something, send a fresh link the same way.")
+        : qr.innerHTML ? [qr, h("p", { className: "c-help" }, "Point your phone's camera at the code.")] : h("p", { className: "c-help" }, "Copy the link and send it to yourself (text or email), then open it on your phone."),
       h("div", { className: "c-row" },
         h("button", { className: "c-button primary", onclick: async () => { try { await navigator.clipboard.writeText(phone!.link); phone!.copied = true; } catch { /* the link is still shown */ } render(); } }, phone.copied ? "Copied" : "Copy the link"),
         "share" in navigator ? h("button", { className: "c-button", onclick: () => { (navigator as Navigator).share({ title: ev().title, url: phone!.link }).catch(() => {}); } }, "Share\u2026") : null,
         h("button", { className: "c-link", onclick: () => { phone = null; render(); } }, "Close")),
-      h("p", { className: "c-fine" }, "The link carries the whole event, without student names. Anyone with it can open a copy, so send it only to yourself.")));
+      h("p", { className: "c-fine" }, team ? "The link carries the whole dinner, without student names. Anyone with it can open a copy, so send it only to the people planning with you." : "The link carries the whole event, without student names. Anyone with it can open a copy, so send it only to yourself.")));
 }
 
 const PICTURE = `<svg viewBox="0 0 520 150" role="img" aria-label="Students stay at their tables while alumni move to the next table each round">
@@ -689,12 +692,13 @@ function homePage(): HTMLElement {
         h("p", { className: "c-hero-when" }, icon("calendar"), when || "Your dinner"),
         h("h1", { tabindex: -1, className: s.title.trim() ? "" : "untitled" }, s.title || "Untitled dinner",
           s.title.trim() ? null : h("button", { className: "c-link small c-name-it", "data-k": "name-it", onclick: () => { go("setup"); lineOpen = "name"; focusAfter = "dinner-name"; render(); } }, "Name it")),
-        h("p", { className: "c-hero-meta" }, [alumni(peopleCount(s)) + (nPairs ? ` (${nPairs} pair${nPairs !== 1 ? "s" : ""})` : ""), famsN(famsOf(s).length), `${s.rounds} round${s.rounds !== 1 ? "s" : ""}`].join(" \u00b7 ")),
+        h("p", { className: "c-hero-meta" }, [alumni(peopleCount(s)) + (nPairs ? ` (${nPairs} pair${nPairs !== 1 ? "s" : ""})` : ""), famsN(famsOf(s).length)].join(" \u00b7 ")),
         nightTimeline(s),
         h("button", { className: "c-button primary big", "data-k": "next-step", onclick: act }, label, icon("chevron"))),
       phoneTime ? h("div", { className: "c-card c-phone-tip" }, icon("bell"), h("p", {}, "Running it from your phone on the night? "),
         h("button", { className: "c-link", onclick: () => startPhone() }, "Send this dinner to your phone")) : null,
-      h("p", { className: "c-home-more" }, h("button", { className: "c-link", onclick: () => startTour() }, "Walk through your event"), " \u00b7 ",
+      h("p", { className: "c-home-more" }, h("button", { className: "c-link", "data-k": "share-team", onclick: () => startPhone("team") }, "Share with a co-coordinator"), " \u00b7 ",
+        h("button", { className: "c-link", onclick: () => startTour() }, "Walk through your event"), " \u00b7 ",
         keyOpens(h("label", { className: "c-link", for: "c-open-home", tabindex: 0 }, openInput("c-open-home"), "Open a saved event")), " \u00b7 ",
         h("button", { className: "c-link", onclick: async () => { practiceReturn = "home"; ctx.tryExample(); go("schedule"); await update(); } }, "See the STEW 2026 dinner")),
       h("p", { className: "c-fine" }, "Everything stays in this browser. Nothing is sent anywhere."));
@@ -2305,8 +2309,14 @@ function wrapPage(): HTMLElement {
   notes.value = s.notes;
   notes.addEventListener("input", () => { s.notes = notes.value; ctx.persist(); });
   const names = famsOf(s).some((r) => (r.students ?? "").trim());
+  const said = nightSummary(s);
   return h("section", { className: "c-page" },
     h("h1", { tabindex: -1 }, "Wrap up"),
+    h("div", { className: "c-card c-night-done" },
+      h("p", { className: "c-label" }, "The night in one line"),
+      h("p", { className: "c-night-said", "data-k": "night-summary" }, said),
+      h("div", { className: "c-row" },
+        h("button", { className: "c-button", "data-k": "copy-summary", onclick: async () => { try { await navigator.clipboard.writeText(said); say("ok", "Copied. Paste it to your committee."); } catch { say("info", "Select the line and copy it."); } render(); } }, "Copy for the committee"))),
     h("p", { className: "c-lead" }, "Two minutes now saves next year's coordinator an evening."),
     h("div", { className: "c-card" },
       h("label", { for: "c-notes", className: "c-label" }, "What would you change next year? (optional)"), notes,
@@ -2316,7 +2326,30 @@ function wrapPage(): HTMLElement {
       h("button", { className: "c-link", onclick: () => {
         if (!sure) { sure = true; render(); return; }
         sure = false; ctx.removeStudentNames(); say("ok", "Student names deleted from this event."); render();
-      } }, sure ? "Yes, delete them now" : "Delete student names from this event")) : null);
+      } }, sure ? "Yes, delete them now" : "Delete student names from this event")) : null,
+    ctx.inPractice() ? null : h("div", { className: "c-card c-next-year" },
+      h("h2", {}, "Next year's dinner"),
+      h("p", { className: "c-help" }, "Starts from this one: the same alumni, rounds, times, and notes, with the fams cleared and no student names. Download this dinner first if you want to keep it as it ran."),
+      h("div", { className: "c-row" },
+        h("button", { className: "c-button", "data-k": "start-next-year", onclick: () => {
+          const next = handoffEvent(s);
+          next.title = s.title.replace(/\b(20\d\d)\b/, (y) => String(Number(y) + 1));
+          next.fams = [];
+          undoable(`Started ${next.title || "next year's dinner"}. Add this year's fams when you have them.`, () => { ctx.set(next); go("setup"); });
+        } }, "Start next year's dinner"),
+        h("button", { className: "c-link", onclick: () => { ctx.saveFile(); say("ok", "A copy of this dinner was downloaded."); render(); } }, "Download this dinner"))));
+}
+
+/** "STEW 2026 Family Dinner: 13 alumni and 10 fams, 20 table conversations over 2 rounds, finished at 6:58 PM. 1 change on the night." */
+function nightSummary(s: EventState): string {
+  const p = s.plan;
+  if (!p) return `${printName(s)}.`;
+  const last = s.night.roundTimes?.[String(p.rounds)]?.end;
+  const end = last ? toMinutes(last) : null;
+  const changes = s.nightLog.length;
+  return `${printName(s)}: ${alumni(peopleCount(s))} and ${famsN(famsOf(s).length)}, ${p.assignments.length} table conversations over ${p.rounds} round${p.rounds !== 1 ? "s" : ""}` +
+    (end !== null ? `, finished at ${shown(end + (s.openMinutes || 0))}` : "") + "." +
+    (!s.night.roundTimes?.["1"] ? "" : changes ? ` ${changes} change${changes !== 1 ? "s" : ""} handled on the night.` : " No changes needed on the night.");
 }
 
 /** For tests and the app shell. */

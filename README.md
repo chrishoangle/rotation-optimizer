@@ -92,7 +92,12 @@ separate full-screen mode for a phone: the round, the clock, one button, and
 "Something came up", which turns any change into a list of people to tell,
 with who is where always beside it; on a laptop the two sit side by side;
 if one of a pair leaves, their partner keeps the table and nobody moves).
-After the last round, **Wrap up** saves the event for next year. Wherever you
+After the last round, **Wrap up** gives the night in one line to copy for
+your committee (who came, how many table conversations, when it finished, and
+how many changes were handled), saves the event for next year, and can start
+next year's dinner from this one: the same alumni, rounds, times, and notes,
+with the fams cleared. **Share with a co-coordinator**, on Home or in the menu,
+makes a link that opens their own copy of the dinner, without student names. Wherever you
 are, the logo goes home (the dinner, its night as a line of times, and one Next
 button that agrees with the tabs), the
 tabs say where you are, a bar at the bottom holds Back and the next action, and

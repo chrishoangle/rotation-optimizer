@@ -192,12 +192,30 @@ def test_first_time_coordinator_plans_and_runs_a_dinner(page):
     with p.expect_download() as d:
         button(p, "Save for next year").click()
     assert d.value.suggested_filename.endswith("handoff.zip")
+    # The night in one line, for the committee.
+    said = p.inner_text('[data-k="night-summary"]')
+    assert said.startswith("Transfer Admit Dinner: ") and "and 6 fams" in said and "conversations over 3 rounds" in said
 
     # Opening the app again starts on the event's home page, with the next step.
     p.reload()
     p.wait_for_selector(".c-hero")
     assert p.locator("h1").inner_text() == "Transfer Admit Dinner"
     assert p.locator('[data-k="next-step"]').count() == 1
+
+    # A co-coordinator gets their own copy of the dinner in a link.
+    p.locator('[data-k="share-team"]').click()
+    panel = p.locator('[data-k="share-team"].c-phone')
+    panel.get_by_role("button", name="Copy the link").wait_for()
+    assert panel.locator("h2").inner_text() == "Share with a co-coordinator"
+    panel.get_by_role("button", name="Close").click()
+
+    # Next year starts from this one: the alumni and times stay, the fams are cleared.
+    p.get_by_role("button", name="Event menu").click()
+    button(p, "Wrap up and save for next year").click()
+    p.locator('[data-k="start-next-year"]').click()
+    p.wait_for_selector(".c-dinner-page")
+    assert p.locator('[data-kind="hosts"] li').count() >= 5 and p.locator('[data-kind="fams"] li').count() == 0
+    assert "Started Transfer Admit Dinner" in p.inner_text(".c-toast")
 
 
 def test_the_example_is_a_sandbox(page):

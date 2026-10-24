@@ -1084,3 +1084,20 @@ main.coord:has(.c-dinner-page) { max-width: 1240px; }
 .c-docs .c-doc-text .c-pages { grid-column: 2; grid-row: 1; color: var(--ink-soft); font-size: var(--t-xs); }
 .c-docs .c-doc-text .c-doc-open { grid-column: 2; grid-row: 2; }
 .c-docs li.changed { transform: none; box-shadow: inset 3px 0 0 var(--amber); }
+.c-night-done { padding: 20px 22px; }
+.c-night-said { font-size: 20px; font-weight: 600; line-height: 1.4; margin: 4px 0 12px !important; }
+.c-next-year { padding: 20px 22px; }
+.c-next-year h2 { font-size: 18px; }
+
+/* Share panels sit in the same column as the hero, with room above the fine print. */
+.c-card.c-phone { max-width: 640px; }
+.c-phone .c-fine { margin-top: 14px !important; }
+.c-next-year { margin-top: 24px; }
+
+/* Run on a laptop: the left column packs from the top; the long list on the right
+   no longer stretches the space between the clock and "Something came up". */
+@media (min-width: 900px) {
+  .c-run-body { row-gap: 16px; grid-template-rows: repeat(19, auto) 1fr; }
+  .c-run-body > .c-change-entry { margin: 0; }
+  .c-where li { grid-template-columns: 36px minmax(0, .75fr) minmax(0, 1.5fr); }
+}
