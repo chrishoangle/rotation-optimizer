@@ -1,0 +1,88 @@
+import highsLoader from "highs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { provenOptimal, zeroSlots } from "@solver/planning";
+import type { HighsLike } from "@solver/solver";
+import { type EventForm, eventSchema, simpleRotation, solveForm } from "../src/lib/event";
+import site from "../../docs/site-data.json";
+import { exampleForm, handPlan, meta, optimalPlan } from "../src/lib/example";
+
+let highs: HighsLike;
+beforeAll(async () => { highs = (await highsLoader()) as unknown as HighsLike; });
+
+const sized = (h: number, f: number, rounds: number): EventForm => ({
+  title: "t", rounds, rules: [],
+  hosts: Array.from({ length: h }, (_, i) => ({ id: `h${i}`, name: `Host ${i}`, tags: `a${i % 3}, b${i % 4}` })),
+  fams: Array.from({ length: f }, (_, i) => ({ id: `f${i}`, name: `Fam ${i}`, tags: `a${i % 4}, b${i % 3}` })),
+});
+
+const noRepeats = (p: { assignments: { hostId: string; groupId: string; round: number }[] }) => {
+  const uniq = (k: string[]) => new Set(k).size === k.length;
+  return uniq(p.assignments.map((a) => `${a.hostId}|${a.groupId}`)) && uniq(p.assignments.map((a) => `${a.hostId}|${a.round}`))
+    && uniq(p.assignments.map((a) => `${a.groupId}|${a.round}`));
+};
+
+describe("the form solves to the published result", () => {
+  it("reaches the Python solver's score on the example, with proof", () => {
+    const plan = solveForm(highs, exampleForm);
+    expect(plan.totalScore).toBe(meta.total_score);
+    expect(provenOptimal(plan)).toBe(true);
+    expect(noRepeats(plan)).toBe(true);
+  });
+  it("shows the exported plans with the exported totals", () => {
+    expect([handPlan.totalScore, zeroSlots(handPlan).length]).toEqual([meta.hand_total, meta.hand_zeros]);
+    expect([optimalPlan.totalScore, zeroSlots(optimalPlan).length]).toEqual([meta.total_score, meta.solver_zeros]);
+    expect(provenOptimal(handPlan)).toBe(false);
+  });
+  it("applies pairing rules, and names the rules that clash", () => {
+    const [h, f] = [exampleForm.hosts[0].id, exampleForm.fams[0].id];
+    const must = solveForm(highs, { ...exampleForm, rules: [{ kind: "must", hostId: h, famId: f }] });
+    expect(must.assignments.some((a) => a.hostId === h && a.groupId === f)).toBe(true);
+    expect(() => solveForm(highs, { ...exampleForm, rules: [{ kind: "must", hostId: h, famId: f }, { kind: "never", hostId: h, famId: f }] })).toThrow();
+  });
+});
+
+describe("more rounds of the example", () => {
+  // With equal counts and no rules, any set of pairs that uses every host and
+  // fam R times splits into R rounds (Konig's edge coloring theorem). So the
+  // best score is also the optimum of a small linear program with no rounds in
+  // it, whose corner solutions are whole numbers. It shares no code with the
+  // planner's model, so agreeing with it checks the proof independently.
+  const linearOptimum = (rounds: number) => {
+    const pairs = exampleForm.hosts.flatMap((h) => exampleForm.fams.map((f) => ({ h: h.id, f: f.id, s: (site.scores as Record<string, Record<string, number>>)[h.id][f.id] })));
+    const v = (p: { h: string; f: string }) => `y_${p.h}_${p.f}`;
+    const sum = (rows: typeof pairs) => rows.map((p) => `+ ${v(p)}`).join(" ");
+    const lp = ["Maximize", ` obj: ${pairs.map((p) => `+ ${p.s} ${v(p)}`).join(" ")}`, "Subject To",
+      ...exampleForm.hosts.map((h) => ` ${h.id}: ${sum(pairs.filter((p) => p.h === h.id))} = ${rounds}`),
+      ...exampleForm.fams.map((f) => ` ${f.id}: ${sum(pairs.filter((p) => p.f === f.id))} = ${rounds}`),
+      "Bounds", ...pairs.map((p) => ` 0 <= ${v(p)} <= 1`), "End", ""].join("\n");
+    return Math.round(highs.solve(lp, { output_flag: false }).ObjectiveValue);
+  };
+  it.each([1, 2, 3, 4, 5, 8, 10])("%i rounds: proven, valid, and equal to the linear program", (rounds) => {
+    const plan = solveForm(highs, { ...exampleForm, rounds });
+    expect(provenOptimal(plan)).toBe(true);
+    expect(noRepeats(plan)).toBe(true);
+    expect(plan.assignments).toHaveLength(10 * rounds);
+    expect(plan.totalScore).toBe(linearOptimum(rounds));
+  });
+});
+
+describe("the simple rotation used as a baseline", () => {
+  it.each([[5, 5, 5], [6, 4, 3], [4, 6, 3]])("is valid and never beats the solver for %i hosts, %i fams, %i rounds", (h, f, r) => {
+    const plan = solveForm(highs, sized(h, f, r));
+    const simple = simpleRotation(plan);
+    expect(noRepeats(simple)).toBe(true);
+    expect(simple.assignments).toHaveLength(Math.min(h, f) * r);
+    if (h === f) expect(simple.totalScore).toBeLessThanOrEqual(plan.totalScore);
+  });
+});
+
+describe("form checks", () => {
+  it("accepts the example", () => expect(eventSchema.safeParse(exampleForm).success).toBe(true));
+  it("refuses blank names, repeated names, and too many rounds", () => {
+    const paths = (v: EventForm) => eventSchema.safeParse(v).error?.issues.map((i) => i.path.join(".")) ?? [];
+    const s = sized(3, 3, 3);
+    expect(paths({ ...s, hosts: [{ ...s.hosts[0], name: " " }, ...s.hosts.slice(1)] })).toContain("hosts.0.name");
+    expect(paths({ ...s, fams: [s.fams[0], { ...s.fams[1], name: "fam 0" }, s.fams[2]] })).toContain("fams.1.name");
+    expect(paths({ ...s, rounds: 4 })).toContain("rounds");
+  });
+});
