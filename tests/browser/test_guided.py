@@ -195,6 +195,7 @@ def test_first_time_coordinator_plans_and_runs_a_dinner(page):
     # The night in one line, for the committee.
     said = p.inner_text('[data-k="night-summary"]')
     assert said.startswith("Transfer Admit Dinner: ") and "and 6 fams" in said and "conversations over 3 rounds" in said
+    assert said.endswith(" 1 change handled on the night."), "one alum left; a round starting is not a change"
 
     # Opening the app again starts on the event's home page, with the next step.
     p.reload()
@@ -233,23 +234,26 @@ def test_a_swap_that_breaks_a_setting_is_refused_up_front(page):
     p.get_by_text("See the STEW 2026 dinner").click()
     p.wait_for_selector(".c-plan")
     p.locator(".c-tab", has_text="Your dinner").click()
-    # The example is the real STEW 2026 dinner: Kenneth Tran hosts Fam 6 in round 1.
-    open_person(p, "Kenneth Tran")
-    p.get_by_label("Never meets, for Kenneth Tran").select_option("Fam 3")
+    # Every seat in the example is fixed as it ran, so it may not claim to be the best for the lists.
+    assert "The best match for these lists" not in words(p)
+    assert "The best match that keeps the seats and settings you chose: 14 conversations share an interest." in words(p)
+    # The example is the STEW 2026 dinner with made-up names: Victor Stone hosts Fam 6 in round 1.
+    open_person(p, "Victor Stone")
+    p.get_by_label("Never meets, for Victor Stone").select_option("Fam 3")
     button(p, "Done").click()
     assert "never meets Fam 3" in words(p)
     # The room brings itself up to date.
     p.locator(".c-tab", has_text="Your dinner").click()
     p.wait_for_selector(".c-plan")
     button(p, "Adjust").click()
-    kenneth = p.locator('.c-seat-button[data-round="1"]', has_text="Kenneth Tran")
+    victor = p.locator('.c-seat-button[data-round="1"]', has_text="Victor Stone")
     fam3 = p.locator('.c-seat-button[data-round="1"]', has_text="Fam 3")
     before = p.inner_text(".c-plan")
-    kenneth.click()
+    victor.click()
     assert fam3.get_attribute("aria-disabled") == "true"
-    assert "Not possible: Kenneth Tran is set to never meet Fam 3." in fam3.get_attribute("aria-label")
+    assert "Not possible: Victor Stone is set to never meet Fam 3." in fam3.get_attribute("aria-label")
     fam3.click(force=True)
-    assert "Kenneth Tran is set to never meet Fam 3." in words(p)
+    assert "Victor Stone is set to never meet Fam 3." in words(p)
     button(p, "Done adjusting").click()
     button(p, "Adjust").click()
     assert p.inner_text(".c-plan") == before, "nothing moved"
@@ -286,7 +290,7 @@ def test_a_move_already_passed_on_is_taken_back_out_loud(page):
     assert p.locator(".c-timer").count() == 1
     button(p, "Something came up").click()
     button(p, "An alum left or didn't come").click()
-    p.get_by_label("Alum who left").select_option(label="Kenneth Tran")
+    p.get_by_label("Alum who left").select_option(label="Victor Stone")
     p.get_by_label("Misses from round").select_option("2")
     button(p, "Work out who moves").click()
     p.wait_for_selector(".c-tell")
@@ -295,7 +299,7 @@ def test_a_move_already_passed_on_is_taken_back_out_loud(page):
     assert "Everyone has been told" in words(p)
     button(p, "Something came up").click()
     button(p, "An alum arrived late, or someone new came").click()
-    p.get_by_label("Alum who arrived").select_option(label="Kenneth Tran")
+    p.get_by_label("Alum who arrived").select_option(label="Victor Stone")
     p.get_by_label("Hosts from round").select_option("2")
     button(p, "Work out who moves").click()
     p.wait_for_selector(".c-tell")
@@ -349,7 +353,7 @@ def tour_text(p) -> str:
 def test_the_tour_walks_an_example_dinner_and_remembers_where_it_was(page):
     p = page
     p.get_by_role("button", name="Take the 2-minute tour").click()
-    assert "Here's a real one: the STEW 2026 family dinner." in tour_text(p)
+    assert "Here's a real one, with names changed: the STEW 2026 family dinner." in tour_text(p)
     assert "Welcome to STEW 2026 Family Dinner" in tour_text(p)
     seen = []
     for step in range(1, 8):
@@ -474,7 +478,7 @@ def test_a_coordinator_always_knows_where_they_are_and_can_go_back(page):
     p.locator('[data-k="add-hosts"]').click()
     assert p.locator(".c-sample").count() == 0, "examples stay folded until asked for"
     p.get_by_role("button", name="More ways to add").click()
-    assert "Kenneth Tran" in p.inner_text(".c-sample")
+    assert "Victor Stone" in p.inner_text(".c-sample")
     p.locator('[data-k="example-hosts"]').click()
     assert "Read your seating chart: 10 fams, 13 alumni at 10 tables (3 pairs), 2 rounds." in p.inner_text('[data-card="hosts"]')
     assert "Your alumni have no interests yet" in words(p), "a chart alone has no interests to match on"
@@ -619,3 +623,23 @@ def test_the_night_shows_itself_before_any_names(page):
     assert p.locator(".c-sample-night").count() == 0
     p.locator('[data-k="watch"]').click()
     p.wait_for_function("() => document.querySelector('[data-k=\"show-2\"]')?.getAttribute('aria-pressed') === 'true'", timeout=4000)
+
+
+def test_on_a_phone_the_seating_leads_and_help_is_one_tap_away(page):
+    """The answer comes before the lists, and "Something came up" before the list of tables."""
+    p = page
+    p.set_viewport_size({"width": 390, "height": 844})
+    p.get_by_text("See the STEW 2026 dinner").click()
+    p.wait_for_selector(".c-room")
+    top = lambda sel: p.locator(sel).first.bounding_box()["y"]  # noqa: E731
+    assert top(".c-dinner-room") < top('[data-card="hosts"]')
+    before = p.locator(".c-room [data-host]").first.inner_text()
+    p.locator('[data-k="show-2"]').click()
+    assert p.locator(".c-room [data-host]").first.inner_text() != before
+    p.locator(".c-tab", has_text="Run").click()
+    assert top('[data-k="someone-changed"]') < top(".c-where-wrap")
+    button(p, "Start round 1").click()
+    big = p.locator(".c-timer").bounding_box()["width"]
+    button(p, "Something came up").click()
+    assert p.locator(".c-timer").bounding_box()["width"] < big, "the clock makes room for the question"
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")

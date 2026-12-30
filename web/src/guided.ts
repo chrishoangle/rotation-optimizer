@@ -11,7 +11,7 @@
 // stays at the address ending in #full.
 
 import { h, openPage, readFile, replace } from "./dom";
-import { avatars, famHue, peopleIn } from "./faces";
+import { avatars, peopleIn } from "./faces";
 import { IconName, icon } from "./icons";
 import { TOUR_STEPS, openTour, tourSeen, tourStep } from "./tour";
 import {
@@ -32,7 +32,7 @@ import { STEW_FAMS, STEW_PEOPLE, STEW_TABLES, stewChartGrid, stewInterests } fro
 import { careerWords, closeWords, majorWords } from "./words";
 import { HostSettings, clearGrid, gridChanges, hostSettings, placeInGrid, renameInRules, setHostSettings, settingsWords } from "./people";
 import type { EventPlan } from "./planning";
-import { describeReprint, hostLabel, provenOptimal, reprintList } from "./planning";
+import { describeReprint, provenOptimal, reprintList } from "./planning";
 import {
   backupPacketHtml, coordinatorGuideHtml, hostBadgesHtml, planSummaryHtml, printEverythingHtml, privacyNoteHtml, roleCardsHtml, runnerSheetsHtml,
 } from "./printables";
@@ -277,7 +277,7 @@ const STATE_WORDS: Record<State, string> = { locked: "not ready yet", ready: "re
 // The frame.
 // ----------------------------------------------------------------------
 
-const LOGO = `<svg viewBox="0 0 40 40" width="28" height="28" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="11" fill="var(--accent-wash)"/><circle cx="12" cy="15" r="4" fill="var(--accent)"/><circle cx="28" cy="15" r="4" fill="var(--accent)"/><circle cx="20" cy="28" r="4" fill="var(--accent)"/><path d="M16 13.5 Q20 10.5 24 13.5 M27 20 Q25.5 24.5 23.5 26.5 M16.5 26.5 Q13.5 24 12.8 20" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const LOGO = `<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f766e"/><path d="M9 11h14L16 23z" fill="none" stroke="#fff" stroke-width="2"/><g fill="#fff"><circle cx="9" cy="11" r="3.5"/><circle cx="23" cy="11" r="3.5"/><circle cx="16" cy="23" r="3.5"/></g></svg>`;
 
 function logo(): HTMLElement {
   const span = h("span", { className: "c-logo" });
@@ -420,7 +420,23 @@ function restoreFocus(key: string | null): void {
   all.find((el) => focusKey(el) === key)?.focus({ preventScroll: true });
 }
 
+/** Where each alum's name sits inside the room now, so a change of round can be seen as a move. */
+function seatSpots(): Map<string, { x: number; y: number }> {
+  const room = document.querySelector(".c-room")?.getBoundingClientRect();
+  return new Map(!room ? [] : [...document.querySelectorAll<HTMLElement>(".c-room [data-host]")].map((el) => { const b = el.getBoundingClientRect(); return [el.dataset.host!, { x: b.left - room.left, y: b.top - room.top }]; }));
+}
+
+function slideFrom(before: Map<string, { x: number; y: number }>): void {
+  if (!before.size || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const now = seatSpots();
+  for (const el of document.querySelectorAll<HTMLElement>(".c-room [data-host]")) {
+    const a = before.get(el.dataset.host!), b = now.get(el.dataset.host!)!;
+    if (a && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 24) el.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: "none" }], { duration: 500, easing: "cubic-bezier(.22, 1, .36, 1)" });
+  }
+}
+
 function render(newPlace = false): void {
+  const spots = newPlace ? new Map() : seatSpots();
   const app = document.getElementById("app")!;
   const key = newPlace ? null : focusKey(document.activeElement);
   clearInterval(clockTimer);
@@ -429,8 +445,9 @@ function render(newPlace = false): void {
   const body = place === "home" ? homePage() : place === "setup" ? setupPage() : place === "schedule" ? setupPage()
     : place === "print" ? (s.plan ? printPage() : emptyPage("print")) : place === "run" ? (s.plan ? runPage() : emptyPage("run"))
     : place === "wrap" ? wrapPage() : setupPage();
-  replace(app, h("main", { className: `coord ${running ? "running stage" : ""} ${place !== "home" && !running ? "with-bar" : ""}`, id: "main" },
+  replace(app, h("main", { className: `coord ${running ? "running stage" : ""} ${place !== "home" && !running ? "with-bar" : ""} ${newPlace ? "fresh" : ""}`, id: "main" },
     running ? null : topBar(), running ? null : msg(), body, running ? null : nextBar(), toast()));
+  slideFrom(spots);
   const tab = TABS.find(([k]) => k === place)?.[1] ?? (place === "wrap" ? "Wrap up" : "");
   document.title = place === "home" ? "Rotation Dinner" : `${tab} · ${s.title || "Untitled dinner"}`;
   if (focusAfter) { (document.querySelector(`[data-k="${focusAfter}"]`) as HTMLElement | null)?.focus({ preventScroll: false }); focusAfter = null; }
@@ -456,6 +473,7 @@ function secondsLeft(s: EventState, r: number, minutesLeft: number): number {
 
 /** "19:42" for the big clock; past the end it counts up. */
 const mmss = (sec: number) => { const a = Math.abs(sec); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")}`; };
+const clockFace = (sec: number) => mmss(sec).replace(":", "<i>:</i>");
 const clockWords = (sec: number) => (sec < 0 ? "over" : "left");
 
 /** Update only the clock on the Run screen, every second, so nothing else moves under the coordinator's thumb. */
@@ -467,7 +485,7 @@ function tick(): void {
   if (st.phase === "during" && st.minutesLeft !== null) {
     const sec = secondsLeft(s, st.round, st.minutesLeft);
     const num = document.getElementById("c-clock-num");
-    if (num) num.textContent = mmss(sec);
+    if (num) num.innerHTML = clockFace(sec);
     el.textContent = clockWords(sec);
     const ring = document.getElementById("c-ring");
     if (ring) ring.setAttribute("stroke-dashoffset", String(ringOffset(s.roundMinutes, sec)));
@@ -479,10 +497,11 @@ const RING = 2 * Math.PI * 92;
 const ringOffset = (roundMinutes: number, sec: number) => (RING * elapsedShare(roundMinutes, sec / 60)) / 100;
 
 /** The round as a ring that empties as time passes, with the time left in the middle. */
-function timer(roundMinutes: number, sec: number): HTMLElement {
-  const wrap = h("div", { className: `c-timer ${sec < 0 ? "over" : ""}` });
+function timer(roundMinutes: number, sec: number, waiting = false): HTMLElement {
+  const wrap = h("div", { className: `c-timer ${sec < 0 ? "over" : ""} ${waiting ? "waiting" : ""}` });
   wrap.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" class="c-ring-track"/><circle id="c-ring" cx="100" cy="100" r="92" class="c-ring-fill" stroke-dasharray="${RING}" stroke-dashoffset="${ringOffset(roundMinutes, sec)}" transform="rotate(-90 100 100)"/></svg>`;
-  wrap.append(h("p", { className: "c-timer-text" }, h("span", { id: "c-clock-num", className: "c-timer-num" }, mmss(sec)), " ", h("span", { id: "c-clock" }, clockWords(sec))));
+  wrap.append(h("p", { className: "c-timer-text" }, h("span", { id: "c-clock-num", className: "c-timer-num" }), " ", h("span", { id: "c-clock" }, waiting ? "each round" : clockWords(sec))));
+  wrap.querySelector(".c-timer-num")!.innerHTML = clockFace(sec);
   return wrap;
 }
 
@@ -584,15 +603,22 @@ function phonePanel(): HTMLElement | null {
       h("p", { className: "c-fine" }, team ? "The link carries the whole dinner, without student names. Anyone with it can open a copy, so send it only to the people planning with you." : "The link carries the whole event, without student names. Anyone with it can open a copy, so send it only to yourself.")));
 }
 
-const PICTURE = `<svg viewBox="0 0 520 150" role="img" aria-label="Students stay at their tables while alumni move to the next table each round">
-<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
-<g fill="var(--surface)" stroke="var(--hairline-strong)" stroke-width="2"><circle cx="90" cy="80" r="40"/><circle cx="260" cy="80" r="40"/><circle cx="430" cy="80" r="40"/></g>
-<g fill="var(--ink-soft)" font-size="15" font-weight="600" text-anchor="middle" font-family="inherit"><text x="90" y="86">1</text><text x="260" y="86">2</text><text x="430" y="86">3</text></g>
-<g fill="var(--accent-wash)" stroke="var(--accent)" stroke-width="1.5">
-<circle cx="62" cy="50" r="7"/><circle cx="118" cy="50" r="7"/><circle cx="62" cy="110" r="7"/><circle cx="232" cy="50" r="7"/><circle cx="288" cy="50" r="7"/><circle cx="288" cy="110" r="7"/>
-<circle cx="402" cy="50" r="7"/><circle cx="458" cy="110" r="7"/><circle cx="402" cy="110" r="7"/></g>
-<g fill="var(--accent)" class="c-hop"><circle cx="118" cy="110" r="10"/><circle cx="232" cy="110" r="10"/><circle cx="458" cy="50" r="10"/></g>
-<g fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#ah)"><path d="M132 118 Q175 140 216 120"/><path d="M246 122 Q360 150 448 68"/></g></svg>`;
+/** The rotation: six tables in a ring, students around each, and every alum moving on to the next one. */
+function rotationPicture(): string {
+  const R = 42, tables = [[96, 116], [240, 116], [384, 116], [384, 264], [240, 264], [96, 264]];
+  const out = (y: number) => (y < 190 ? -1 : 1); // alumni sit on the outside of the ring, where the arrows run
+  const seat = ([x, y]: number[], k: number) => { const a = out(y) * Math.PI / 2 + (k * Math.PI) / 3; return [x + R * Math.cos(a), y + R * Math.sin(a)].map((v) => v.toFixed(1)); };
+  const moves = tables.map(([x, y], i) => {
+    const [x2, y2] = tables[(i + 1) % 6], o = out(y), side = x > 240 ? 1 : -1;
+    if (y === y2) { const d = Math.sign(x2 - x); return `M${x + d * 16} ${y + o * (R + 8)}Q${(x + x2) / 2} ${y + o * (R + 44)} ${x2 - d * 17} ${y2 + o * (R + 11)}`; }
+    return `M${x + side * 16} ${y + o * (R + 4)}C${x + side * 92} ${y + o * 30} ${x2 + side * 92} ${y2 - o * 30} ${x2 + side * 18} ${y2 - o * (R + 5)}`;
+  });
+  return `<svg viewBox="0 0 480 380" role="img" aria-label="Six tables in a ring. Students stay at their tables while each alum moves on to the next table every round.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L8 5L0 9" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<g fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round">${moves.map((d) => `<path d="${d}" marker-end="url(#ah)" style="stroke-opacity:.75"/>`).join("")}</g>
+${tables.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${R}" fill="var(--surface)" stroke="var(--hairline-strong)" stroke-width="1.5"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="18" font-weight="600" fill="var(--ink)">${i + 1}</text>` +
+    [0, 1, 2, 3, 4, 5].map((k) => { const [cx, cy] = seat([x, y], k); return `<circle cx="${cx}" cy="${cy}" r="${k ? 7 : 10}" fill="var(${k ? "--surface" : "--accent"})" stroke="var(${k ? "--hairline-strong" : "--canvas"})" stroke-width="${k ? 1.5 : 2}"/>`; }).join("")).join("")}</svg>`;
+}
 
 /** The two-minute walkthrough, on a copy of this event or on an example dinner. */
 function startTour(): void {
@@ -663,7 +689,7 @@ function homePage(): HTMLElement {
       h("span", { className: "c-choice-text" }, h("strong", {}, title), h("span", {}, help)), icon("chevron", "c-choice-go"));
   const open = keyOpens(h("label", { className: "c-choice", for: "c-open-home", tabindex: 0 }, openInput("c-open-home"), icon("folder", "c-choice-icon"),
     h("span", { className: "c-choice-text" }, h("strong", {}, "Open a saved event"), h("span", {}, "A file you saved from this app, like last year's.")), icon("chevron", "c-choice-go")));
-  const example = choice("See the STEW 2026 dinner", "Our real STEW 2026 dinner, ready to explore. Nothing you do is kept.", async () => { practiceReturn = "home"; ctx.tryExample(); go("schedule"); await update(); }, false, "sparkle");
+  const example = choice("See the STEW 2026 dinner", "How a real dinner was seated, with names changed. Nothing you do is kept.", async () => { practiceReturn = "home"; ctx.tryExample(); go("schedule"); await update(); }, false, "table");
   const fresh = () => { ctx.set(newEvent({ title: "", rounds: 3 })); go("setup"); };
   const arriving = ctx.incoming();
   const incomingCard = arriving ? h("div", { className: "c-card c-confirm", role: "alertdialog", "aria-label": "Open the dinner you sent" },
@@ -688,6 +714,7 @@ function homePage(): HTMLElement {
           h("button", { className: "c-button primary", "data-k": "replace-dinner", onclick: () => { confirmNew = false; undoable(`Started a new dinner. "${s.title || "Untitled dinner"}" was replaced.`, fresh); } }, "Replace it"),
           h("button", { className: "c-link", onclick: () => { confirmNew = false; render(); } }, "Cancel"))) : null,
       phonePanel(),
+      h("div", { className: "c-home-cols" },
       h("div", { className: "c-hero" },
         h("p", { className: "c-hero-when" }, icon("calendar"), when || "Your dinner"),
         h("h1", { tabindex: -1, className: s.title.trim() ? "" : "untitled" }, s.title || "Untitled dinner",
@@ -695,26 +722,29 @@ function homePage(): HTMLElement {
         h("p", { className: "c-hero-meta" }, [alumni(peopleCount(s)) + (nPairs ? ` (${nPairs} pair${nPairs !== 1 ? "s" : ""})` : ""), famsN(famsOf(s).length)].join(" \u00b7 ")),
         nightTimeline(s),
         h("button", { className: "c-button primary big", "data-k": "next-step", onclick: act }, label, icon("chevron"))),
-      phoneTime ? h("div", { className: "c-card c-phone-tip" }, icon("bell"), h("p", {}, "Running it from your phone on the night? "),
-        h("button", { className: "c-link", onclick: () => startPhone() }, "Send this dinner to your phone")) : null,
-      h("p", { className: "c-home-more" }, h("button", { className: "c-link", "data-k": "share-team", onclick: () => startPhone("team") }, "Share with a co-coordinator"), " \u00b7 ",
-        h("button", { className: "c-link", onclick: () => startTour() }, "Walk through your event"), " \u00b7 ",
-        keyOpens(h("label", { className: "c-link", for: "c-open-home", tabindex: 0 }, openInput("c-open-home"), "Open a saved event")), " \u00b7 ",
-        h("button", { className: "c-link", onclick: async () => { practiceReturn = "home"; ctx.tryExample(); go("schedule"); await update(); } }, "See the STEW 2026 dinner")),
+        h("ul", { className: "c-home-side", "aria-label": "Also for this dinner" },
+          phoneTime ? h("li", {}, h("button", { className: "c-link", onclick: () => startPhone() }, icon("bell"), "Send this dinner to your phone")) : null,
+          h("li", {}, h("button", { className: "c-link", "data-k": "share-team", onclick: () => startPhone("team") }, icon("people"), "Share with a co-coordinator")),
+          h("li", {}, h("button", { className: "c-link", onclick: () => startTour() }, icon("play"), "Walk through your event")),
+          h("li", {}, keyOpens(h("label", { className: "c-link", for: "c-open-home", tabindex: 0 }, openInput("c-open-home"), icon("folder"), "Open a saved event"))),
+          h("li", {}, h("button", { className: "c-link", onclick: async () => { practiceReturn = "home"; ctx.tryExample(); go("schedule"); await update(); } }, icon("table"), "See the STEW 2026 dinner")))),
       h("p", { className: "c-fine" }, "Everything stays in this browser. Nothing is sent anywhere."));
   }
-  const picture = h("div", { className: "c-picture" });
-  picture.innerHTML = PICTURE;
+  const picture = h("figure", { className: "c-picture" });
+  picture.innerHTML = rotationPicture();
+  picture.append(h("figcaption", {}, h("span", {}, h("i", { className: "alum" }), "Alumni move on each round"), h("span", {}, h("i"), "Students stay seated")));
   return h("section", { className: "c-page c-home" },
     incomingCard,
-    h("h1", { tabindex: -1 }, "Plan your rotation dinner"),
-    h("p", { className: "c-lead" }, "Students stay at their table all night. Alumni, alone or in pairs, move to a new table each round. Add your alumni and fams, print what you need, and run the night from your phone."),
-    picture,
-    h("div", { className: "c-choices" },
-      tourSeen() ? null : tourChoice(false, true),
-      choice("Start a dinner", "Your alumni, your fams, and a room that seats itself.", fresh, tourSeen(), "plus"),
-      example, open, tourSeen() ? tourChoice(false, false) : null),
-    h("p", { className: "c-fine" }, "Everything stays in this browser. Nothing is sent anywhere."));
+    h("div", { className: "c-welcome" },
+      h("div", {},
+        h("h1", { tabindex: -1 }, "Plan your rotation dinner"),
+        h("p", { className: "c-lead" }, "Students stay at their table all night. Alumni, alone or in pairs, move to a new table each round. Add your alumni and fams, print what you need, and run the night from your phone."),
+        h("div", { className: "c-choices" },
+          tourSeen() ? null : tourChoice(false, true),
+          choice("Start a dinner", "Your alumni, your fams, and a room that seats itself.", fresh, tourSeen(), "plus"),
+          example, open, tourSeen() ? tourChoice(false, false) : null),
+        h("p", { className: "c-fine" }, "Everything stays in this browser. Nothing is sent anywhere.")),
+      picture));
 }
 
 // ----------------------------------------------------------------------
@@ -989,19 +1019,19 @@ function typedGrid(text: string): string[][] {
 
 const SAMPLES: Record<"chart" | "list" | "lines", { hosts: string[][]; fams: string[][]; placeholder: [string, string] }> = {
   chart: {
-    hosts: [["Fam table", "Round 1", "Round 2"], ["Table 1 \u00b7 Fam 6 (PoliSci/Comm)", "Kenneth Tran", "Sally Lew"], ["Table 2 \u00b7 Fam 3 (Cog Sci/Math)", "Dan Tran + Alex Lim", "Uyen Tran + Carolyn Nguyen"]],
-    fams: [["Fam table", "Round 1", "Round 2"], ["Table 1 \u00b7 Fam 6 (PoliSci/Comm)", "Kenneth Tran", "Sally Lew"], ["Table 2 \u00b7 Fam 3 (Cog Sci/Math)", "Dan Tran + Alex Lim", "Uyen Tran + Carolyn Nguyen"]],
+    hosts: [["Fam table", "Round 1", "Round 2"], ["Table 1 \u00b7 Fam 6 (PoliSci/Comm)", "Victor Stone", "Ruth Keller"], ["Table 2 \u00b7 Fam 3 (Cog Sci/Math)", "Maya Park + Jonah Reed", "Priya Shah + Elena Cruz"]],
+    fams: [["Fam table", "Round 1", "Round 2"], ["Table 1 \u00b7 Fam 6 (PoliSci/Comm)", "Victor Stone", "Ruth Keller"], ["Table 2 \u00b7 Fam 3 (Cog Sci/Math)", "Maya Park + Jonah Reed", "Priya Shah + Elena Cruz"]],
     placeholder: ["Select the whole seating chart in your doc or sheet, copy it, and paste here.", "Select the whole seating chart in your doc or sheet, copy it, and paste here."],
   },
   list: {
-    hosts: [["Dan Tran: email address"], ["Practicing internist"], ["Sally Lew: email address"], ["Nonprofit consulting and education reform"]],
+    hosts: [["Maya Park: email address"], ["Practicing internist"], ["Ruth Keller: email address"], ["Nonprofit consulting and education reform"]],
     fams: [],
-    placeholder: ["Dan Tran: dan@example.com\nPracticing internist", ""],
+    placeholder: ["Maya Park: maya@example.com\nPracticing internist", ""],
   },
   lines: {
-    hosts: [["Willy Teav", "engineering; aerospace"], ["David Ho", "engineering; computer science"]],
+    hosts: [["Theo Grant", "engineering; aerospace"], ["Omar Haddad", "engineering; computer science"]],
     fams: [["1", "Fam 6", "political science; communications"], ["2", "Fam 3", "cognitive science; math"]],
-    placeholder: ["Willy Teav, engineering; aerospace\nDavid Ho, engineering; computer science", "Fam 6, political science; communications\nFam 3, cognitive science; math"],
+    placeholder: ["Theo Grant, engineering; aerospace\nOmar Haddad, engineering; computer science", "Fam 6, political science; communications\nFam 3, cognitive science; math"],
   },
 };
 
@@ -1196,7 +1226,7 @@ function guestChips(kind: "hosts" | "fams"): HTMLElement {
     const who = whoAt(r);
     const what = [r.table_label && r.host_name && r.table_label !== r.host_name ? r.table_label : "", split(r.tags)].filter(Boolean).join(" · ");
     return h("li", { className: peopleIn(who).length > 1 ? "pair" : "" }, h("button", { className: "c-person", "data-k": `person-${r.host_id}`, onclick: () => { noteFor = r.host_id; render(); } },
-      avatars(who), h("span", { className: "c-person-text" }, h("span", { className: "who" }, who), h("span", { className: "what" }, what || "no interests yet")),
+      h("span", { className: "c-person-text" }, h("span", { className: "who" }, who), h("span", { className: "what" }, what || "no interests yet")),
       settingsWords(s, r.host_id).length ? h("span", { className: "c-tag" }, settingsWords(s, r.host_id)[0]) : null));
   }));
   const tables = roomTables(s);
@@ -1525,8 +1555,11 @@ function summary(p: EventPlan): HTMLElement {
   // A promise first, then how good the matches are, framed against what these lists allow: never a grade.
   const best = provenOptimal(p) && p.keptSlots === null;
   const promise = (seated ? "Everyone has a seat. " : "") + (lo === hi ? `Each fam meets ${meets(lo)}, a different one each round.` : `Each fam meets ${lo} to ${meets(hi)}, a different one each round.`);
+  // With seats fixed or people kept apart, the proof only covers what those choices leave open.
+  const free = !p.rules.length && !Object.keys(p.hostLimits).length;
+  const lead = !best ? "" : free ? "The best match for these lists: " : "The best match that keeps the seats and settings you chose: ";
   const quality = !anyInterests ? "" : shares === 0 ? "No fam and alum share an interest yet; add fields or majors for better conversations."
-    : `${best ? "The best match for these lists: " : ""}${shares} conversation${shares !== 1 ? "s" : ""} share${shares === 1 ? "s" : ""} an interest.`;
+    : `${lead}${shares} conversation${shares !== 1 ? "s" : ""} share${shares === 1 ? "s" : ""} an interest.`;
   const lines = [
     promise,
     anyInterests && weak ? `The other ${weak} conversation${weak !== 1 ? "s" : ""} start fresh, with no interest in common.` : "",
@@ -1740,18 +1773,18 @@ function room(p: EventPlan, r: number, current = true): HTMLElement {
         h("span", { className: "c-disc", "aria-hidden": "true" }, String(n)),
         h("span", { className: "c-tile-text" },
           h("span", { className: "c-tile-fam" }, h("span", { className: "visually-hidden" }, `Table ${n}, `), f.name),
-          host ? h("span", { className: "c-tile-who" }, avatars(who), h("span", { className: "c-seat-name" }, who), adjust && weak ? h("span", { className: "c-weak", title: "No shared interest word" }) : null)
+          host ? h("span", { className: "c-tile-who", "data-host": host.hostId }, h("span", { className: "c-seat-name" }, who), adjust && weak ? h("span", { className: "c-weak", title: "No shared interest word" }) : null)
             : h("span", { className: "c-tile-who c-seat-name" }, gone ? "Fam not here this round" : "No alum this round"),
           why),
       ];
       const isMoved = moved.has(`${r}:${f.groupId}`);
       if (isMoved) inner.push(h("span", { className: "c-moved-tag" }, "Changed"));
-      if (!adjust) return h("li", { className: `c-tile c-seat ${host ? "" : "empty"} ${isMoved ? "moved" : ""}`, "data-round": r, style: `--h: ${famHue(n)}` }, ...inner);
+      if (!adjust) return h("li", { className: `c-tile c-seat ${host ? "" : "empty"} ${isMoved ? "moved" : ""}`, "data-round": r }, ...inner);
       const isPicked = picked?.round === r && picked.famId === f.groupId;
       const can = current && !locked.has(r) && r > s.finished && !gone && !busy;
       const blocked = !!picked && picked.round === r && !isPicked && can ? swapBlock(p, r, picked.famId, f.groupId) : "";
       const label = gone ? "fam not here" : host ? who : "empty seat";
-      return h("li", { style: `--h: ${famHue(n)}` }, h("button", {
+      return h("li", {}, h("button", {
         className: `c-tile c-seat-button ${host ? "" : "empty"} ${isMoved ? "moved" : ""} ${isPicked ? "picked" : ""} ${picked && picked.round === r && !isPicked && !blocked ? "target" : ""} ${blocked ? "blocked" : ""}`,
         disabled: !can, "aria-disabled": blocked ? "true" : null, "aria-pressed": isPicked ? "true" : "false", "data-round": r,
         "aria-label": `Table ${n}, ${f.name}, round ${r}: ${label}${weak ? ", weaker match" : ""}${blocked ? `. Not possible: ${blocked}` : ""}`,
@@ -2072,13 +2105,12 @@ function runPage(): HTMLElement {
     current || busy ? null : h("div", { className: "c-msg warn c-row spread" }, "The schedule is out of date.",
       h("button", { className: "c-button primary", onclick: () => applyChange(() => "") }, "Update it")),
     current && !busy && !over ? tellList(p) : null,
-    changeOpen && !over && !busy ? changeSheet(p) : null,
+    !over && !busy ? changeSheet(p) : null,
     over ? h("div", { className: "c-card c-wrap-moment" }, h("span", { className: "c-wrap-mark", "aria-hidden": "true" }, icon("check")),
       h("p", { className: "c-round" }, "That's a wrap."),
       h("p", { className: "c-lead" }, `${p.assignments.length} conversations happened tonight. Thank your alumni and your fams.`),
       h("button", { className: "c-button primary big wide", onclick: () => go("wrap") }, "Save for next year")) : null,
     busy ? null : whereList(p),
-    !changeOpen && !over && !busy ? changeSheet(p) : null,
     ctx.inPractice() || s.finished > 0 || started ? null
       : h("p", { className: "c-help center c-run-extra" }, "Nervous? ", h("button", { className: "c-link", onclick: () => { practiceReturn = "run"; ctx.practice(); } }, "Practice a cancellation first"), ". Nothing is kept."),
     started || ctx.inPractice() ? null : h("p", { className: "c-help center c-run-extra c-wide-only" }, "On a laptop now? ",
@@ -2114,6 +2146,7 @@ function roundCard(p: EventPlan): HTMLElement {
   const startedAt = toMinutes(s.night.roundTimes?.[String(r)]?.start ?? "");
   return h("div", { className: "c-card c-now" },
     h("p", { className: "c-round" }, st.phase === "over" ? (s.openMinutes ? "Open floor" : "All rounds done") : st.phase === "moving" ? `Alumni move to round ${r}` : `Round ${r} of ${p.rounds}`),
+    st.phase === "before" || st.phase === "moving" ? timer(s.roundMinutes, s.roundMinutes * 60, true) : null,
     st.phase === "during" && st.minutesLeft !== null ? h("div", {},
       timer(s.roundMinutes, secondsLeft(s, r, st.minutesLeft)),
       startedAt !== null ? h("p", { className: "c-help center-text" }, `Ends at ${shown(startedAt + s.roundMinutes)}`) : null)
@@ -2175,7 +2208,7 @@ function tellList(p: EventPlan): HTMLElement | null {
   const keys = [...m.hosts.map(keyOf), ...m.fams.map((x) => `fam|${x.round}|${x.famId}`), ...redo.map(([k]) => k)];
   const left = keys.filter((k) => !told.has(k)).length;
   if (!m.hosts.length && !m.fams.length && !redo.length) return null;
-  const cardWord = (t: string) => (s.printed ? t : t.replace(/your card said/gi, "before, you had").replace(/as your card says/gi, "as planned"));
+  const cardWord = (raw: string) => { const t = raw.replace("has no host in", "has no alum in"); return s.printed ? t : t.replace(/your card said/gi, "before, you had").replace(/as your card says/gi, "as planned"); };
   return h("section", { className: "c-card c-tell" },
     h("h2", {}, left ? `Tell these people to move (${left} left)` : "Everyone has been told"),
     h("p", { className: "c-help" }, "Everyone else stays where their card says."),
@@ -2193,7 +2226,7 @@ function changeSheet(p: EventPlan): HTMLElement {
     openRounds.map((r) => h("option", { value: r, selected: r === chosen }, `from round ${r}`))) as HTMLSelectElement;
   if (!changeOpen) {
     return h("div", { className: "c-change-entry" },
-      h("button", { className: "c-button wide quiet", "data-k": "someone-changed", onclick: () => { changeOpen = true; change = null; runProblem = ""; runNote = ""; render(); (document.querySelector(".c-change h2") as HTMLElement | null)?.focus(); } }, icon("bell"), "Something came up"));
+      h("button", { className: "c-button wide quiet", "data-k": "someone-changed", onclick: () => { changeOpen = true; change = null; runProblem = ""; runNote = ""; render(); (document.querySelector(".c-change h2") as HTMLElement | null)?.focus({ preventScroll: true }); document.querySelector(".c-change")?.scrollIntoView({ block: "nearest" }); } }, icon("bell"), "Something came up"));
   }
   const choices: [NonNullable<typeof change>, string][] = [
     ["left", "An alum left or didn't come"], ["arrived", "An alum arrived late, or someone new came"],
@@ -2294,8 +2327,9 @@ function whereList(p: EventPlan): HTMLElement {
         const a = p.assignments.find((x) => x.round === r && x.groupId === f.groupId);
         const host = a ? p.hosts.find((x) => x.hostId === a.hostId)! : null;
         const gone = (p.famAway[f.groupId] ?? []).includes(r);
-        return h("li", { className: host ? "" : "empty" }, h("span", { className: "c-num" }, String(tables[f.groupId])), h("span", { className: "fam" }, f.name),
-          h("span", { className: "who" }, gone ? "fam has left" : host ? hostLabel(host) : "no alum this round"));
+        return h("li", { className: host ? "" : "empty" }, h("span", { className: "c-num" }, String(tables[f.groupId])), 
+          h("span", { className: "who" }, gone ? "Fam has left" : host ? host.person || host.name : "No alum this round"),
+          h("span", { className: "fam" }, f.name + (host && !gone && host.person && host.person !== host.name ? ` \u00b7 ${host.name}` : "")));
       }))));
 }
 
@@ -2346,7 +2380,8 @@ function nightSummary(s: EventState): string {
   if (!p) return `${printName(s)}.`;
   const last = s.night.roundTimes?.[String(p.rounds)]?.end;
   const end = last ? toMinutes(last) : null;
-  const changes = s.nightLog.length;
+  // The log also keeps each round's start and end, and each update; only what happened to people counts here.
+  const changes = s.nightLog.filter((e) => !/^(Round \d+ |Re-planned|Notes for next year|Wrap-up skipped)/.test(e.text)).length;
   return `${printName(s)}: ${alumni(peopleCount(s))} and ${famsN(famsOf(s).length)}, ${p.assignments.length} table conversations over ${p.rounds} round${p.rounds !== 1 ? "s" : ""}` +
     (end !== null ? `, finished at ${shown(end + (s.openMinutes || 0))}` : "") + "." +
     (!s.night.roundTimes?.["1"] ? "" : changes ? ` ${changes} change${changes !== 1 ? "s" : ""} handled on the night.` : " No changes needed on the night.");

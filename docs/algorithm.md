@@ -249,6 +249,34 @@ feasible schedule scores the sum of the whole score matrix, 542. The
 solver found that schedule but could not close the bound within 10 s. Why
 the gap stays open there has not been investigated.
 
+### The browser solver on the same sweep
+
+The web app's model runs on HiGHS, a mixed-integer solver. It proves every row
+of the sweep, including the rows where CP-SAT stopped at the limit, and the
+scores match. Times are the median of three runs of
+[`showcase/scripts/rounds-sweep.mjs`](../showcase/scripts/rounds-sweep.mjs)
+with $H = G = 10$, a 10 s time limit, HiGHS 1.15.3, and Node 24.15.0 on an
+Apple M3 Pro. The hardware differs from the table above, so the comparison is
+about what was proven, not about small differences in time.
+
+| R  | Score | Proven optimal | Runtime (s) |
+|---:|------:|:--------------:|------------:|
+| 1  | 193   | yes            | 0.008       |
+| 2  | 341   | yes            | 0.013       |
+| 3  | 442   | yes            | 0.011       |
+| 4  | 497   | yes            | 0.017       |
+| 5  | 515   | yes            | 0.015       |
+| 10 | 542   | yes            | 0.026       |
+
+These proofs are checked a second way. With $H = G$ and no rules, let
+$y_{h,g} = \sum_r x_{h,g,r}$. Any 0 or 1 matrix $y$ whose rows and columns all
+sum to $R$ splits into $R$ rounds, by König's edge coloring theorem, so the
+best schedule is the best such $y$. Its constraint matrix is totally
+unimodular, so a plain linear program reaches the integer optimum.
+[`showcase/test/event.test.ts`](../showcase/test/event.test.ts) solves that
+program and requires the same score at each $R$. The shortcut does not cover
+rules tied to a round, cancellations, or uneven counts.
+
 ## Scoring
 
 The scoring function $s_{h,g}$ is deliberately decoupled from the solver.

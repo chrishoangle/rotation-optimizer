@@ -1,43 +1,43 @@
-// The example dinner: the STEW 2026 family dinner as it really ran, used by
+// The example dinner: the seating of the STEW 2026 family dinner, used by
 // "See the STEW 2026 dinner", the walkthrough, and the example rows beside each
-// paste box. Real alumni, included at the maintainer's decision: names and
-// what each does only. No contact details, employers, or schools.
+// paste box. Every name is made up, per the privacy rule in CLAUDE.md. The
+// fields, table numbers, and seating are the night's.
 
 import type { EventState } from "./event";
 import { newEvent, normalizeState } from "./event";
 import { placeInGrid } from "./people";
 import { careerWords, majorWords } from "./words";
 
-/** Each alum and a line about what they do. */
+/** Each made-up alum and a line about what they do. */
 export const STEW_PEOPLE: [string, string][] = [
-  ["Dan Tran", "Practicing internist"], ["Alex Lim", "Internal medicine resident"],
-  ["Uyen Tran", "Pharmacist, 20+ years"], ["Carolyn Nguyen", "PharmD student"],
-  ["David Vo", "Practicing OT"], ["Aileen Dieu", "PT aide, aspiring PA in orthopedics"],
-  ["Willy Teav", "Aerospace engineering in defense"], ["David Ho", "Semiconductor engineer"],
-  ["Sally Lew", "Nonprofit consulting and education reform"], ["Ryan Barnoya", "Test engineer"],
-  ["Ingrid Channa", "Medical student, after gap years"], ["Thanh Lam", "College academic mentor"],
-  ["Kenneth Tran", "Admissions consultant"],
+  ["Maya Park", "Practicing internist"], ["Jonah Reed", "Internal medicine resident"],
+  ["Priya Shah", "Pharmacist, 20+ years"], ["Elena Cruz", "PharmD student"],
+  ["Marcus Bell", "Practicing OT"], ["Nina Okafor", "PT aide, aspiring PA in orthopedics"],
+  ["Theo Grant", "Aerospace engineering in defense"], ["Omar Haddad", "Semiconductor engineer"],
+  ["Ruth Keller", "Nonprofit consulting and education reform"], ["Leo Santos", "Test engineer"],
+  ["Hana Sato", "Medical student, after gap years"], ["Grace Moore", "College academic mentor"],
+  ["Victor Stone", "Admissions consultant"],
 ];
 
 /** Each alumni table: its field and who hosts it, one alum or a pair. */
 export const STEW_TABLES: [string, string][] = [
-  ["Internal medicine", "Dan Tran & Alex Lim"], ["Pharmacy", "Uyen Tran & Carolyn Nguyen"], ["OT and PT", "David Vo & Aileen Dieu"],
-  ["Aerospace engineering", "Willy Teav"], ["Semiconductor engineering", "David Ho"], ["Nonprofit and education", "Sally Lew"],
-  ["Test engineering", "Ryan Barnoya"], ["Medical school", "Ingrid Channa"], ["Academic mentoring", "Thanh Lam"], ["Admissions", "Kenneth Tran"],
+  ["Internal medicine", "Maya Park & Jonah Reed"], ["Pharmacy", "Priya Shah & Elena Cruz"], ["OT and PT", "Marcus Bell & Nina Okafor"],
+  ["Aerospace engineering", "Theo Grant"], ["Semiconductor engineering", "Omar Haddad"], ["Nonprofit and education", "Ruth Keller"],
+  ["Test engineering", "Leo Santos"], ["Medical school", "Hana Sato"], ["Academic mentoring", "Grace Moore"], ["Admissions", "Victor Stone"],
 ];
 
 /** Each fam: table number, name, majors as written on the night, and who sat with them in rounds 1 and 2. */
 export const STEW_FAMS: [string, string, string, string, string][] = [
-  ["1", "Fam 6", "PoliSci/Comm/Public Affairs", "Kenneth Tran", "Sally Lew"],
-  ["2", "Fam 3", "Cog Sci/Math", "Dan Tran & Alex Lim", "Uyen Tran & Carolyn Nguyen"],
-  ["3", "Fam 5", "Humanities/Sociology", "Thanh Lam", "Kenneth Tran"],
-  ["4", "Fam 2", "Engineering + MCBD", "Willy Teav", "Ingrid Channa"],
-  ["5", "Fam 1", "Linguistics/CS/Math", "David Ho", "Ryan Barnoya"],
-  ["6", "Fam 4", "Sociology", "Sally Lew", "Thanh Lam"],
-  ["7", "Fam 8", "Psych/Data/Math", "Ingrid Channa", "David Vo & Aileen Dieu"],
-  ["8", "Fam 7", "Econ/Biz Econ", "Uyen Tran & Carolyn Nguyen", "David Ho"],
-  ["9", "Fam 9", "Engineering + Psych", "Ryan Barnoya", "Willy Teav"],
-  ["10", "Fam 10", "Bio/Chem/Biochem", "David Vo & Aileen Dieu", "Dan Tran & Alex Lim"],
+  ["1", "Fam 6", "PoliSci/Comm/Public Affairs", "Victor Stone", "Ruth Keller"],
+  ["2", "Fam 3", "Cog Sci/Math", "Maya Park & Jonah Reed", "Priya Shah & Elena Cruz"],
+  ["3", "Fam 5", "Humanities/Sociology", "Grace Moore", "Victor Stone"],
+  ["4", "Fam 2", "Engineering + MCBD", "Theo Grant", "Hana Sato"],
+  ["5", "Fam 1", "Linguistics/CS/Math", "Omar Haddad", "Leo Santos"],
+  ["6", "Fam 4", "Sociology", "Ruth Keller", "Grace Moore"],
+  ["7", "Fam 8", "Psych/Data/Math", "Hana Sato", "Marcus Bell & Nina Okafor"],
+  ["8", "Fam 7", "Econ/Biz Econ", "Priya Shah & Elena Cruz", "Omar Haddad"],
+  ["9", "Fam 9", "Engineering + Psych", "Leo Santos", "Theo Grant"],
+  ["10", "Fam 10", "Bio/Chem/Biochem", "Marcus Bell & Nina Okafor", "Maya Park & Jonah Reed"],
 ];
 
 const about = (who: string) => who.split(" & ").map((n) => STEW_PEOPLE.find(([p]) => p === n)?.[1] ?? "").join("; ");

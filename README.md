@@ -5,8 +5,11 @@ rounds, this tool finds the rotation schedule that maximizes career-interest
 alignment under the no-repeat constraint, with proven optimality in under
 one second on realistic problem sizes.
 
-Project page with an interactive schedule builder:
+Project site, where you can solve your own event in the browser:
 https://chrishoangle.github.io/rotation-optimizer/
+
+The site is a Next.js app in [`showcase/`](showcase/). The page it replaced is
+kept in [`legacy/`](legacy/).
 
 ## Install
 
@@ -65,9 +68,9 @@ python -m pytest tests/ -v
 ## Plan your own event
 
 Open the planner at https://chrishoangle.github.io/rotation-optimizer/app/.
-The example in the planner, and in the tour, is the real STEW 2026 family
-dinner, seated as it ran: the alumni by name and what they do, with no
-contact details. New to it? **Take the 2-minute tour** on the first screen: seven short scenes
+The example in the planner, and in the tour, is the STEW 2026 family
+dinner, seated as it ran, with every alum's name made up and no contact
+details. New to it? **Take the 2-minute tour** on the first screen: seven short scenes
 walk through a whole dinner, from the two lists to next year's file. With an
 event open, the tour uses a copy of your own alumni and fams (it never changes
 your event); otherwise it uses the STEW 2026 dinner.
