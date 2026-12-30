@@ -10,7 +10,7 @@ import { h, replace } from "./dom";
 import type { EventState } from "./event";
 import { loadEvent, saveEvent } from "./event";
 import { tableNumbers } from "./export";
-import { avatars, famHue, peopleIn } from "./faces";
+import { avatars, peopleIn } from "./faces";
 import { icon } from "./icons";
 import { stewDinner } from "./stew2026";
 import { settingsWords } from "./people";
@@ -168,7 +168,7 @@ function meet(scene: HTMLElement): void {
   const pic = h("div", { className: "c-tour-pic" });
   pic.innerHTML = ROOM;
   replace(scene,
-    h("p", { className: "c-tour-kicker" }, t!.mode === "mine" ? "Let's walk through your event." : "Here's a real one: the STEW 2026 family dinner."),
+    h("p", { className: "c-tour-kicker" }, t!.mode === "mine" ? "Let's walk through your event." : "Here's a real one, with names changed: the STEW 2026 family dinner."),
     heading(`Welcome to ${s.title || "your dinner"}`),
     h("div", { className: "c-tour-stats" },
       h("div", {}, h("strong", {}, String(people(s))), h("span", {}, "alumni")),
@@ -203,7 +203,7 @@ function lists(scene: HTMLElement): void {
         }), more(hostsOf(s).length - hosts.length, "tables"))),
       h("section", { className: "c-tour-card" }, h("h3", {}, icon("table"), "Fams"),
         h("ul", {}, fams.map((r, i) => h("li", { style: `--i: ${i + 4}` },
-          h("span", { className: "c-tour-disc", style: `--h: ${famHue(i + 1)}`, "aria-hidden": "true" }, String(i + 1)),
+          h("span", { className: "c-tour-disc", "aria-hidden": "true" }, String(i + 1)),
           h("span", { className: "c-tour-row" }, h("strong", { className: "c-tour-name" }, r.fam_label),
             h("span", { className: "c-tour-chips" }, words(r.interests).slice(0, 3).map((w) => chip(w)))))),
           more(famsOf(s).length - fams.length, "fams")))),
@@ -277,7 +277,7 @@ async function why(scene: HTMLElement): Promise<void> {
       const host = p.hosts.find((x) => x.hostId === a.hostId)!;
       const f = p.fams.find((x) => x.groupId === a.groupId)!;
       return h("li", { style: `--i: ${i}` },
-        h("span", { className: "c-tour-disc", style: `--h: ${famHue(tables[f.groupId])}`, "aria-hidden": "true" }, String(tables[f.groupId])),
+        h("span", { className: "c-tour-disc", "aria-hidden": "true" }, String(tables[f.groupId])),
         h("span", { className: "c-tour-row" },
           h("span", {}, h("strong", {}, f.name), " meets ", h("strong", {}, who(host)), ` because they share ${andList(w.slice(0, 3))}.`),
           h("span", { className: "c-tour-chips" }, w.slice(0, 3).map((x) => chip(x, true)))),
@@ -325,17 +325,17 @@ function night(scene: HTMLElement): void {
   const where = [...p.fams].sort((a, b) => tables[a.groupId] - tables[b.groupId]).slice(0, 4).map((f) => {
     const a = p.assignments.find((x) => x.round === r && x.groupId === f.groupId);
     const host = a ? p.hosts.find((x) => x.hostId === a.hostId)! : null;
-    return h("li", {}, h("span", { className: "c-tour-disc small", style: `--h: ${famHue(tables[f.groupId])}`, "aria-hidden": "true" }, String(tables[f.groupId])),
+    return h("li", {}, h("span", { className: "c-tour-disc small", "aria-hidden": "true" }, String(tables[f.groupId])),
       h("span", {}, f.name), h("span", { className: "c-tour-who" }, host ? who(host) : "no alum"));
   });
   // A real countdown, so the phone feels alive: it starts at 14:00 and ticks every second.
   let left = 14 * 60;
-  const digits = h("span", {}, "14:00");
+  const digits = h("span", {}, "14", h("i", {}, ":"), "00");
   clearInterval(phoneClock);
   phoneClock = window.setInterval(() => {
     if (!digits.isConnected) { clearInterval(phoneClock); return; }
     left = Math.max(0, left - 1);
-    digits.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    digits.innerHTML = `${Math.floor(left / 60)}<i>:</i>${String(left % 60).padStart(2, "0")}`;
   }, 1000);
   const phone = h("div", { className: "c-tour-phone" },
     h("p", { className: "c-tour-phone-round" }, `Round ${r} of ${p.rounds}`),

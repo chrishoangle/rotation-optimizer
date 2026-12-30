@@ -29,7 +29,11 @@ await build({
 });
 writeFileSync(new URL("view.html", out), readFileSync(new URL("./view.html", import.meta.url), "utf8"));
 copyFileSync(new URL("./node_modules/highs/build/highs.wasm", import.meta.url), new URL("highs.wasm", out));
-copyFileSync(new URL("./src/style.css", import.meta.url), new URL("style.css", out));
+// The typeface goes inside the stylesheet, so the app and its one-file offline copy look the same with no internet.
+await build({
+  entryPoints: [new URL("./src/style.css", import.meta.url).pathname],
+  bundle: true, minify: true, outfile: new URL("style.css", out).pathname, loader: { ".woff2": "dataurl" }, logLevel: "warning",
+});
 writeFileSync(new URL("index.html", out), readFileSync(new URL("./index.html", import.meta.url), "utf8"));
 // The service worker keeps a copy of these files on the coordinator's device,
 // so the page opens with no internet after one visit. Its cache name changes
