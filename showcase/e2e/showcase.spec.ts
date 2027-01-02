@@ -217,6 +217,9 @@ test("the example is in the page as built, and hidden from someone with a saved 
     await plain.goto(path);
     await expect(plain.getByText(text).first()).toBeVisible();
   }
+  await plain.goto("/optimize/");
+  await expect(plain.getByLabel("Host or table name, row 1", { exact: true })).toHaveValue("Physician (MD)");
+  await expect(plain.getByLabel("Fields, separated by commas, row 1", { exact: true })).toHaveValue(/endocrinology/);
   await plain.close();
   await page.goto("/optimize/#night");
   await page.getByLabel("Event name").fill("Career night");

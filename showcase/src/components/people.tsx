@@ -44,6 +44,7 @@ export function People({ form, kind, values, misses, open, setOpen, setRows, fix
   const addButton = (className: string) => (
     <Button type="button" variant="outline" className={cn("h-12 px-5 text-base", className)} disabled={rows.length >= MAX_TABLES} onClick={add}><Plus aria-hidden />Add a {c.one}</Button>
   );
+  // `register` fills a box only once scripts run. `defaultValue` puts the text in the page as built.
   return (
     <div>
       <div className="mb-5 flex gap-2">
@@ -71,12 +72,12 @@ export function People({ form, kind, values, misses, open, setOpen, setRows, fix
               <div className={cn("grid gap-3 py-4 sm:grid-cols-[2fr_3fr_5rem] sm:items-start sm:py-2", !isOpen && "hidden sm:grid")}>
                 <div>
                   <label htmlFor={`${at}-name`} className="mb-1.5 block text-sm font-medium sm:sr-only">{c.name}<span className="sr-only">, row {i + 1}</span></label>
-                  <Input id={`${at}-name`} className="h-12 bg-card text-base sm:h-11 sm:text-sm" autoComplete="off" aria-invalid={!!err?.name} aria-describedby={err?.name ? `${at}-error` : undefined} {...form.register(`${kind}.${i}.name`)} />
+                  <Input id={`${at}-name`} className="h-12 bg-card text-base sm:h-11 sm:text-sm" autoComplete="off" aria-invalid={!!err?.name} aria-describedby={err?.name ? `${at}-error` : undefined} defaultValue={f.name} {...form.register(`${kind}.${i}.name`)} />
                   <FieldError id={`${at}-error`} message={err?.name?.message} />
                 </div>
                 <div>
                   <label htmlFor={`${at}-tags`} className="mb-1.5 block text-sm font-medium sm:sr-only">{c.tags}, separated by commas<span className="sr-only">, row {i + 1}</span></label>
-                  <Textarea id={`${at}-tags`} rows={2} className={cn("min-h-11 resize-none bg-card", close.length && "border-warn")} placeholder={c.example} aria-invalid={!!err?.tags} aria-describedby={`${at}-note`} {...form.register(`${kind}.${i}.tags`)} />
+                  <Textarea id={`${at}-tags`} rows={2} className={cn("min-h-11 resize-none bg-card", close.length && "border-warn")} placeholder={c.example} aria-invalid={!!err?.tags} aria-describedby={`${at}-note`} defaultValue={f.tags} {...form.register(`${kind}.${i}.tags`)} />
                   <FieldError message={err?.tags?.message} />
                   <div id={`${at}-note`} role="status">
                     {close.map((m) => (

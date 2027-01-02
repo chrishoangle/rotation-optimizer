@@ -26,8 +26,11 @@ const same = (a: EventForm, b: EventForm) => JSON.stringify(a) === JSON.stringif
 
 export function OptimizerPage() {
   const ready = useHydrated();
-  // The page is built with the example in it, and remounts once the saved draft can be read.
-  return <OptimizerForm key={String(ready)} ready={ready} initial={(ready ? readDraft() : null) ?? exampleForm} />;
+  const draft = ready ? readDraft() : null;
+  const [first, setFirst] = useState<EventForm | null>();
+  // The page is built with the example in it. Only a visitor with a saved draft gets a new form, once.
+  if (ready && first === undefined) setFirst(draft);
+  return <OptimizerForm key={first ? "draft" : "example"} ready={ready && first !== undefined} initial={first ?? exampleForm} />;
 }
 
 function OptimizerForm({ initial, ready }: { initial: EventForm; ready: boolean }) {
