@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PLANNER, REPO } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
-const NAV = [["/optimize/", "Optimize"], ["/results/", "Results"], ["/compare/", "Compare"], ["/about/", "About"]] as const;
+const NAV = [["/optimize/", "Plan"], ["/results/", "Results"], ["/compare/", "Compare"], ["/about/", "About"]] as const;
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();

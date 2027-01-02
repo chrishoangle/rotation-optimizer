@@ -17,10 +17,24 @@ test.afterEach(async ({ page }) => {
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
+const main = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const solve = async (page: Page) => {
-  await page.getByRole("button", { name: "Find the best rotation" }).click();
+  await main(page, "Find the best rotation");
   await expect(page).toHaveURL(/\/results\/$/);
   await expect(page.getByTestId("proof")).toBeVisible();
+};
+/** Fills a row. On a phone only one row is open, so the row is opened first when it is shut. */
+const fillRow = async (page: Page, i: number, name: string, tags: string) => {
+  const row = page.locator("form ul > li").nth(i);
+  const nameBox = row.getByLabel(/name, row/);
+  if (!(await nameBox.isVisible())) await row.getByRole("button").first().click();
+  await nameBox.fill(name);
+  await row.getByLabel(/separated by commas/).fill(tags);
+};
+const paste = async (page: Page, text: string, how = "Replace the list") => {
+  await main(page, "Paste a list");
+  await page.getByLabel(/^Your (hosts|fams)$/).fill(text);
+  await main(page, how);
 };
 
 test("the landing page explains the project and leads to the optimizer", async ({ page }) => {
@@ -65,7 +79,7 @@ test("every link goes somewhere", async ({ page, request }) => {
 });
 
 test("the example solves in the browser and reaches the proven best score", async ({ page }) => {
-  await page.goto("/optimize/");
+  await page.goto("/optimize/#night");
   await solve(page);
   await expect(page.getByTestId("proof")).toContainText("Proven optimal");
   await expect(page.getByText("Solved in this browser.")).toBeVisible();
@@ -75,30 +89,25 @@ test("the example solves in the browser and reaches the proven best score", asyn
   await expect(page.getByText("Solved in this browser.")).toBeVisible();
 });
 
-test("a visitor's own event solves, with a rule kept", async ({ page }) => {
+test("a visitor's own event solves in three steps, with a rule kept", async ({ page }) => {
   await page.goto("/optimize/");
-  await page.getByRole("button", { name: "Start blank" }).click();
+  await main(page, "Clear and start mine");
+  for (const [i, [n, t]] of [["Law", "law, policy"], ["Medicine", "biology"], ["Design", "art"]].entries()) await fillRow(page, i, n, t);
+  await main(page, "Continue to fams");
+  for (const [i, [n, t]] of [["Red", "biology"], ["Blue", "law"], ["Gold", "art"]].entries()) await fillRow(page, i, n, t);
+  await main(page, "Continue to the night");
   await page.getByLabel("Event name").fill("Career night");
-  for (const [i, [n, t]] of [["Law", "law, policy"], ["Medicine", "biology"], ["Design", "art"]].entries()) {
-    await page.getByLabel(`Host or table name, row ${i + 1}`).fill(n);
-    await page.getByLabel(`Fields they can talk about, row ${i + 1}`).fill(t);
-  }
-  await page.getByRole("tab", { name: /Fams/ }).click();
-  for (const [i, [n, t]] of [["Red", "biology"], ["Blue", "law"], ["Gold", "art"]].entries()) {
-    await page.getByLabel(`Fam name, row ${i + 1}`).fill(n);
-    await page.getByLabel(`Interests, row ${i + 1}`).fill(t);
-  }
-  await page.getByRole("tab", { name: "Rules" }).click();
-  await page.getByRole("button", { name: "Add a rule" }).click();
+  await main(page, "Add a must meet or never meet");
   await page.getByLabel("Host", { exact: true }).selectOption("Medicine");
   await page.getByLabel("Rule", { exact: true }).selectOption("never meets");
   await page.getByLabel("Fam", { exact: true }).selectOption("Red");
-  await page.getByRole("button", { name: "Add rule", exact: true }).click();
-  await page.getByRole("slider").press("End");
-  await expect(page.getByTestId("rounds")).toHaveText("3");
-  await page.getByRole("slider").press("Home");
-  await page.getByRole("slider").press("ArrowRight");
-  await expect(page.getByTestId("rounds")).toHaveText("2");
+  await main(page, "Add rule");
+  await expect(page.getByRole("radio", { name: "4" })).toBeDisabled();
+  await page.getByRole("radio", { name: "2" }).press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "3" })).toBeChecked();
+  await expect(page.getByText("9 conversations")).toBeVisible();
+  await page.getByText("2", { exact: true }).click();
+  await noSideScroll(page);
   await solve(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Career night");
   await page.getByRole("tab", { name: "Schedule" }).click();
@@ -108,23 +117,63 @@ test("a visitor's own event solves, with a rule kept", async ({ page }) => {
 
 test("the form points at what is missing, and says which rules clash", async ({ page }) => {
   await page.goto("/optimize/");
-  await page.getByLabel("Host or table name, row 1", { exact: true }).fill("");
-  await page.getByRole("tab", { name: "Rules" }).click();
-  await page.getByRole("button", { name: "Find the best rotation" }).click();
+  await fillRow(page, 1, "", "law");
+  await main(page, "Continue to fams");
   await expect(page.getByText("Add a name")).toBeVisible();
-  await expect(page).toHaveURL(/\/optimize\/$/);
+  await expect(page.getByLabel("Host or table name, row 2", { exact: true })).toBeFocused();
+  // Solving from the last step goes back to the row that needs a fix.
+  await page.getByRole("button", { name: /^The night/ }).click();
+  await main(page, "Find the best rotation");
+  await expect(page).toHaveURL(/#hosts$/);
+  await expect(page.getByLabel("Host or table name, row 2", { exact: true })).toBeFocused();
 
-  // Three fams cannot all be the one host's only visit in two rounds.
-  await page.getByRole("button", { name: "Load the example" }).click();
-  await page.getByRole("tab", { name: "Rules" }).click();
+  // One host cannot meet three fams in two rounds.
+  await main(page, "Load the example");
+  await page.getByRole("button", { name: /^The night/ }).click();
   for (const n of [1, 2, 3]) {
-    await page.getByRole("button", { name: "Add a rule" }).click();
+    await main(page, "Add a must meet or never meet");
     await page.getByLabel("Host", { exact: true }).selectOption({ index: 1 });
     await page.getByLabel("Fam", { exact: true }).selectOption({ index: n });
-    await page.getByRole("button", { name: "Add rule", exact: true }).click();
+    await main(page, "Add rule");
   }
-  await page.getByRole("button", { name: "Find the best rotation" }).click();
+  await main(page, "Find the best rotation");
   await expect(page.getByRole("alert").filter({ hasText: "No rotation fits" })).toContainText("cannot all hold at once");
+});
+
+test("work survives a reload, Back goes to the step before, and clearing can be undone", async ({ page }) => {
+  await page.goto("/optimize/");
+  await fillRow(page, 0, "Night shift nurses", "healthcare, nursing");
+  await main(page, "Continue to fams");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Which groups are seated?");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Which groups are seated?");
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Who is hosting?");
+  const name = page.getByLabel("Host or table name, row 1", { exact: true });
+  await expect(name).toHaveValue("Night shift nurses");
+  await main(page, "Start over");
+  await expect(name).toHaveValue("");
+  await main(page, "Undo");
+  await expect(name).toHaveValue("Night shift nurses");
+  // A broken save falls back to the example.
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("rotation-")) localStorage.setItem(k, '{"hosts":7}'); });
+  await page.reload();
+  await expect(page.getByText("Showing the example dinner")).toBeVisible();
+});
+
+test("a pasted list fills the rows, and rows can be added and removed", async ({ page }) => {
+  await page.goto("/optimize/");
+  await paste(page, "Name\tFields\tEmail\nLaw\tlaw; policy\tx@example.com\nMedicine\tbiology");
+  const rows = page.locator("form ul > li");
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByLabel("Fields, separated by commas, row 1")).toHaveValue("law, policy");
+  await paste(page, "Design: art, film", "Add to the list");
+  await expect(rows).toHaveCount(3);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  await expect(page.getByLabel("Host or table name, row 4", { exact: true })).toBeFocused();
+  await rows.nth(3).getByRole("button", { name: "Remove host 4" }).click();
+  await expect(rows).toHaveCount(3);
 });
 
 test("the results page shows the example before anything is solved", async ({ page }) => {
@@ -165,7 +214,7 @@ test("the comparison switches between before, after, and difference", async ({ p
 });
 
 test("a solved event can be compared with a simple rotation", async ({ page }) => {
-  await page.goto("/optimize/");
+  await page.goto("/optimize/#night");
   await solve(page);
   await page.getByRole("link", { name: "Compare before and after" }).click();
   await expect(page.getByText("Before is a simple rotation")).toBeVisible();
@@ -173,10 +222,13 @@ test("a solved event can be compared with a simple rotation", async ({ page }) =
   await expect(page.getByText("I built by hand")).toBeVisible();
 });
 
-test("lists with no word in common are caught before solving", async ({ page }) => {
+test("lists with no word in common are caught before solving, with a fix", async ({ page }) => {
   await page.goto("/optimize/");
-  for (let i = 1; i <= 10; i++) await page.getByLabel(`Fields they can talk about, row ${i}`, { exact: true }).fill("premed");
-  await page.getByRole("button", { name: "Find the best rotation" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "No host and fam share a word yet" })).toContainText("pre-med and premed look like the same word");
-  await expect(page).toHaveURL(/\/optimize\/$/);
+  await paste(page, Array.from({ length: 10 }, (_, i) => `Host ${i}: premed`).join("\n"));
+  await expect(page.getByText("premed matches no fam. 4 fams say pre-med.").first()).toBeVisible();
+  await page.getByRole("button", { name: /^The night/ }).click();
+  await main(page, "Find the best rotation");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No host and fam share a word yet");
+  await main(page, "Use premed everywhere");
+  await solve(page);
 });
