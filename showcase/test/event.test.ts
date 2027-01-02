@@ -4,6 +4,8 @@ import { provenOptimal, zeroSlots } from "@solver/planning";
 import type { HighsLike } from "@solver/solver";
 import { type EventForm, draftSchema, eventSchema, simpleRotation, solveForm } from "../src/lib/event";
 import { closeWords, oneSpelling, otherWarnings, roundsHint, rowMisses, sharesAWord, unmatched, weakSpots } from "../src/lib/checks";
+import { isCurrent, loadEvent, saveEvent, solveEvent } from "@solver/event";
+import { toPlannerEvent } from "../src/lib/handoff";
 import { readList } from "../src/lib/paste";
 import site from "../../docs/site-data.json";
 import { blankForm, exampleForm, handPlan, meta, optimalPlan } from "../src/lib/example";
@@ -130,5 +132,24 @@ describe("what the page says about the lists and the plan", () => {
   it("keeps the planner's other warnings", () => {
     const plan = solveForm(highs, sized(12, 3, 2));
     expect(otherWarnings(plan).join()).toContain("no table in any round");
+  });
+});
+
+describe("the dinner handed to the planner", () => {
+  it("loads there with its plan up to date, and solves to the same score", () => {
+    const form: EventForm = { ...exampleForm, rules: [
+      { kind: "must", hostId: exampleForm.hosts[1].id, famId: exampleForm.fams[0].id },
+      { kind: "never", hostId: exampleForm.hosts[2].id, famId: exampleForm.fams[3].id }] };
+    const plan = solveForm(highs, form);
+    const event = loadEvent(saveEvent(toPlannerEvent({ form, plan })));
+    expect(isCurrent(event)).toBe(true);
+    expect(event.plan?.assignments).toEqual(plan.assignments);
+    event.plan = null;
+    expect(solveEvent(highs, event).totalScore).toBe(plan.totalScore);
+    expect(event.plan!.rules).toHaveLength(2);
+    // The planner would count "Therapy & Rehab" as two alumni. A visitor's own pair stays a pair.
+    expect(event.hosts.filter((h) => h.table_label.includes("&"))).toEqual([]);
+    const pair = { ...form, hosts: [{ ...form.hosts[0], name: "Ann Lee & Bo Kim" }, ...form.hosts.slice(1)] };
+    expect(toPlannerEvent({ form: pair, plan }).hosts[0].table_label).toBe("Ann Lee & Bo Kim");
   });
 });

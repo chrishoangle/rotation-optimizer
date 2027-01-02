@@ -261,3 +261,16 @@ test("lists with no word in common are caught before solving, with a fix", async
   await main(page, "Use premed everywhere");
   await solve(page);
 });
+
+test("a solved dinner opens in the planner with its plan", async ({ page }) => {
+  await page.goto("/optimize/#night");
+  await page.getByLabel("Event name").fill("Career night");
+  await solve(page);
+  const link = page.getByRole("link", { name: "Open this dinner in the planner" });
+  await expect(link).toHaveAttribute("href", /#take=/);
+  await link.click();
+  await expect(page).toHaveURL(/\/app\/index\.html$/);
+  await expect(page.getByText("Career night").first()).toBeVisible();
+  // The planner saves a moment after it opens.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rotation-optimizer:event") ?? "")).toContain("total_score");
+});

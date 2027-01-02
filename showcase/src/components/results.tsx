@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, TriangleAlert } from "lucide-react";
 import { scheduleCsv } from "@solver/export";
@@ -13,25 +13,30 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { otherWarnings, weakSpots } from "@/lib/checks";
 import { TIME_LIMIT_S } from "@/lib/event";
-import { EXAMPLE_TITLE, optimalPlan } from "@/lib/example";
+import { exampleForm, optimalPlan } from "@/lib/example";
+import { plannerLink } from "@/lib/handoff";
 import { linkButton } from "@/lib/link-button";
-import { useSolved } from "@/lib/store";
+import { PLANNER } from "@/lib/links";
+import { type Solved, useSolved } from "@/lib/store";
+
+const EXAMPLE: Solved = { form: exampleForm, plan: optimalPlan };
 
 export function ResultsPage() {
   const solved = useSolved();
   const [asked, setAsked] = useState<Seat | null>(null);
-  const plan = solved?.plan ?? optimalPlan;
+  const shown = solved ?? EXAMPLE, { plan } = shown;
   const open = openSlots(plan).length;
   return (
     // The example is in the page as built. `data-example` hides it from a visitor whose own plan is about to replace it.
     <div data-example={solved === undefined || undefined}>
       <div className="flex flex-col gap-5 pt-8 pb-8 sm:pt-10 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <h1 className="text-3xl font-semibold tracking-tight break-words sm:text-4xl">{solved?.form.title ?? EXAMPLE_TITLE}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight break-words sm:text-4xl">{shown.form.title}</h1>
           <p className="mt-2 text-lg" data-testid="shared">{plan.assignments.length - zeroSlots(plan).length} of {plan.assignments.length} conversations share an interest.{open ? ` ${open} table${open === 1 ? " has" : "s have"} no host for a round.` : ""}</p>
           <p className="mt-1 text-sm text-muted-foreground">{solved ? `Solved in this browser in ${plan.runtimeS < 0.1 ? "under 0.1" : plan.runtimeS.toFixed(1)} seconds.` : "This is the example, solved ahead of time in Python."}</p>
         </div>
-        <div className="flex shrink-0 gap-2.5">
+        <div className="flex shrink-0 flex-wrap gap-2.5">
+          <OpenInPlanner solved={shown} />
           <Button type="button" variant="outline" className="h-12 flex-1 px-5 text-base" onClick={() => download(plan)}>Download CSV</Button>
           <Link href="/optimize/" className={linkButton("outline", "h-12 flex-1 px-5 text-base")}>{solved ? "Change setup" : "Plan your own"}</Link>
         </div>
@@ -55,6 +60,17 @@ export function ResultsPage() {
       <Why plan={plan} seat={asked} onClose={() => setAsked(null)} />
     </div>
   );
+}
+
+/** An ordinary link to the planner until the dinner has been packed into it. */
+function OpenInPlanner({ solved }: { solved: Solved }) {
+  const [href, setHref] = useState(PLANNER);
+  useEffect(() => {
+    let stale = false;
+    plannerLink(solved).then((h) => { if (!stale) setHref(h); }, () => { /* No CompressionStream: the planner opens empty. */ });
+    return () => { stale = true; };
+  }, [solved]);
+  return <a href={href} className={linkButton("default", "h-12 w-full px-5 text-base sm:w-auto")}>Open this dinner in the planner</a>;
 }
 
 function download(plan: EventPlan) {
@@ -97,6 +113,7 @@ function Notes({ plan }: { plan: EventPlan }) {
           <Link href="/optimize/" className="mt-2 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Edit hosts and run again</Link>
         </section>
       ) : null}
+      <p className="text-muted-foreground">The planner prints this schedule, swaps seats, and makes a link to share.</p>
       <section>
         <h2 className="text-lg font-semibold">Is it better than a simpler plan?</h2>
         <Link href="/compare/" className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Compare before and after</Link>
