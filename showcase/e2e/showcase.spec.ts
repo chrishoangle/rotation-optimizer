@@ -81,12 +81,12 @@ test("every link goes somewhere", async ({ page, request }) => {
 test("the example solves in the browser and reaches the proven best score", async ({ page }) => {
   await page.goto("/optimize/#night");
   await solve(page);
-  await expect(page.getByTestId("proof")).toContainText("Proven optimal");
-  await expect(page.getByText("Solved in this browser.")).toBeVisible();
-  await expect(page.locator("dd").first()).toContainText("341");
+  await expect(page.getByTestId("proof")).toContainText("Proven best. No plan under these rules scores higher than 341.");
+  await expect(page.getByText("Solved in this browser in")).toBeVisible();
+  await expect(page.getByTestId("shared")).toHaveText("18 of 20 conversations share an interest.");
   // The result survives a reload.
   await page.reload();
-  await expect(page.getByText("Solved in this browser.")).toBeVisible();
+  await expect(page.getByText("Solved in this browser in")).toBeVisible();
 });
 
 test("a visitor's own event solves in three steps, with a rule kept", async ({ page }) => {
@@ -110,9 +110,10 @@ test("a visitor's own event solves in three steps, with a rule kept", async ({ p
   await noSideScroll(page);
   await solve(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Career night");
-  await page.getByRole("tab", { name: "Schedule" }).click();
-  await expect(page.getByRole("row", { name: /Red/ })).toHaveCount(2);
-  await expect(page.getByRole("row", { name: /Red.*Medicine/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: "By host" }).click();
+  const medicine = page.getByRole("listitem").filter({ hasText: /^Medicine/ });
+  await expect(medicine).toContainText("Round 2");
+  await expect(medicine).not.toContainText("Red");
 });
 
 test("the form points at what is missing, and says which rules clash", async ({ page }) => {
@@ -176,27 +177,55 @@ test("a pasted list fills the rows, and rows can be added and removed", async ({
   await expect(rows).toHaveCount(3);
 });
 
-test("the results page shows the example before anything is solved", async ({ page }) => {
+test("the results page shows the example before anything is solved", async ({ page, isMobile }) => {
   await page.goto("/results/");
   await expect(page.getByText("This is the example, solved ahead of time in Python.")).toBeVisible();
-  await expect(page.getByTestId("room").getByRole("listitem")).toHaveCount(10);
-  const first = page.getByTestId("room").getByRole("listitem").first();
-  const before = await first.innerText();
-  await page.getByRole("tab", { name: "Round 2" }).click();
-  await expect.poll(() => first.innerText()).not.toBe(before);
-  await first.getByRole("button").click();
+  const schedule = page.getByRole("tabpanel", { name: "Schedule" });
+  await schedule.getByRole("button", { name: "Pharmacy", exact: true }).first().click();
   await expect(page.getByRole("dialog")).toContainText("Why this pairing?");
   await page.keyboard.press("Escape");
-
-  await page.getByRole("tab", { name: "Schedule" }).click();
-  await page.getByLabel("Filter the schedule").fill("Pharmacy");
-  await expect(page.locator("tbody tr")).toHaveCount(2);
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download CSV" }).click()]);
+  if (isMobile) {
+    const first = schedule.getByRole("listitem").first();
+    const before = await first.innerText();
+    await schedule.getByRole("tab", { name: "Round 2" }).click();
+    await expect.poll(() => first.innerText()).not.toBe(before);
+  } else await expect(schedule.locator("tbody tr")).toHaveCount(10);
+  const [file] = await Promise.all([page.waitForEvent("download"), main(page, "Download CSV")]);
   expect(file.suggestedFilename()).toBe("rotation.csv");
 
-  await page.getByRole("tab", { name: "Charts" }).click();
-  await expect(page.locator(".recharts-bar-rectangle")).toHaveCount(10);
+  await page.getByRole("tab", { name: "By host" }).click();
+  await expect(page.getByRole("list", { name: "Each host's night" }).locator("> li")).toHaveCount(10);
+  await page.getByRole("tab", { name: "Scores" }).click();
+  await expect(page.locator("[data-bar]")).toHaveCount(10);
   await expect(page.getByRole("region", { name: "Score for every host and fam" }).locator("td.outline-2")).toHaveCount(20);
+  await noSideScroll(page);
+
+  await page.getByRole("tab", { name: "Room" }).click();
+  const table = page.getByTestId("room").getByRole("listitem").first();
+  const before = await table.innerText();
+  await page.getByRole("tab", { name: "Round 2" }).click();
+  await expect.poll(() => table.innerText()).not.toBe(before);
+});
+
+test("the example is in the page as built, and hidden from someone with a saved plan", async ({ browser, page }) => {
+  const plain = await browser.newPage({ javaScriptEnabled: false });
+  for (const [path, text] of [["/results/", "18 of 20 conversations"], ["/compare/", "309"]]) {
+    await plain.goto(path);
+    await expect(plain.getByText(text).first()).toBeVisible();
+  }
+  await plain.close();
+  await page.goto("/optimize/#night");
+  await page.getByLabel("Event name").fill("Career night");
+  await solve(page);
+  await page.addInitScript(() => {
+    // Notes any frame that shows the example's title before the saved plan replaces it.
+    const look = () => { const h = document.querySelector("h1"); if (h?.textContent === "The alumni dinner" && getComputedStyle(h).visibility === "visible") (window as { flash?: boolean }).flash = true; requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Career night");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await page.evaluate(() => (window as { flash?: boolean }).flash)).toBeUndefined();
 });
 
 test("the comparison switches between before, after, and difference", async ({ page }) => {

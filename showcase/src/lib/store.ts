@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from "react";
 import type { EventPlan } from "@solver/planning";
 import { type EventForm, draftSchema } from "./event";
+import { DRAFT_KEY, SOLVED_KEY } from "./keys";
 
 export interface Solved { form: EventForm; plan: EventPlan }
 
@@ -37,11 +38,11 @@ function slot<T>(key: string, check: (v: unknown) => T | null) {
 }
 
 const asForm = (v: unknown) => draftSchema.safeParse(v).data ?? null;
-const solved = slot<Solved>("rotation-showcase-v2", (v) => {
+const solved = slot<Solved>(SOLVED_KEY, (v) => {
   const s = v as Solved | null;
   return asForm(s?.form) && Array.isArray(s?.plan?.assignments) ? s : null;
 });
-const draft = slot<EventForm>("rotation-showcase-draft-v1", asForm);
+const draft = slot<EventForm>(DRAFT_KEY, asForm);
 
 export function saveSolved(v: Solved): void {
   solved.save(v);

@@ -123,6 +123,11 @@
   }
 }
 
+/* The layout marks a visitor who has a saved plan before the first paint. */
+[data-saved] [data-example] {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
