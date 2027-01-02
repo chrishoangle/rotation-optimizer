@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EXAMPLE_TITLE, optimalPlan } from "@/lib/example";
 import { TIME_LIMIT_S } from "@/lib/event";
+import { otherWarnings, weakSpots } from "@/lib/checks";
 import { useSolved } from "@/lib/store";
 
 export function ResultsPage() {
@@ -39,10 +40,23 @@ export function ResultsPage() {
         <TabsContent value="schedule"><ScheduleTable plan={plan} /></TabsContent>
         <TabsContent value="charts" className="grid grid-cols-1 gap-6"><Card className="min-w-0"><CardContent><FamTotals plan={plan} /></CardContent></Card><Card className="min-w-0"><CardContent><ScoreMatrix plan={plan} /></CardContent></Card></TabsContent>
       </Tabs>
-      {plan.warnings.length ? (
-        <section className="mt-10 border-t pt-8"><h2 className="text-lg font-semibold">Worth checking</h2><ul className="mt-3 grid max-w-[75ch] gap-2 text-muted-foreground">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul></section>
-      ) : null}
+      <WorthChecking plan={plan} />
     </div>
+  );
+}
+
+function WorthChecking({ plan }: { plan: EventPlan }) {
+  const weak = weakSpots(plan), other = otherWarnings(plan);
+  if (!weak.length && !other.length) return null;
+  return (
+    <section className="mt-10 border-t pt-8">
+      <h2 className="text-lg font-semibold">Worth checking</h2>
+      <ul className="mt-3 grid max-w-[75ch] gap-3 text-muted-foreground">
+        {weak.slice(0, 3).map((w) => <li key={w.fam}>{w.facts} {w.advice}</li>)}
+        {weak.length > 3 ? <li>{weak.length - 3} more {weak.length === 4 ? "fam scores" : "fams score"} well below the median.</li> : null}
+        {other.map((w) => <li key={w}>{w}</li>)}
+      </ul>
+    </section>
   );
 }
 

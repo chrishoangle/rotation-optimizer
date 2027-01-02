@@ -10,7 +10,7 @@ export const MAX_TABLES = 30;
 export const MAX_ROUNDS = 8;
 export const TIME_LIMIT_S = 10;
 
-export const splitTags = (text: string) => text.split(/[,;]/).map((t) => t.trim()).filter(Boolean);
+export const splitTags = (text: string) => text.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean);
 
 const row = z.object({
   id: z.string(),

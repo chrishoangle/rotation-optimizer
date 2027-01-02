@@ -18,6 +18,7 @@ import { ShimmerButton } from "@/components/ui/shimmer-button";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type EventForm, MAX_TABLES, TIME_LIMIT_S, eventSchema, roundLimit } from "@/lib/event";
+import { closeWords, roundsHint, sharesAWord } from "@/lib/checks";
 import { blankForm, exampleForm } from "@/lib/example";
 import { startSolve } from "@/lib/solve";
 import { saveSolved, useSolved } from "@/lib/store";
@@ -32,7 +33,7 @@ function OptimizerForm({ initial }: { initial: EventForm }) {
   const router = useRouter();
   const form = useForm<EventForm>({ resolver: zodResolver(eventSchema), defaultValues: initial, mode: "onTouched" });
   const [tab, setTab] = useState("hosts");
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ title: string; text: string } | null>(null);
   const [running, setRunning] = useState(false);
   const job = useRef<{ cancel: () => void } | null>(null);
   useEffect(() => () => job.current?.cancel(), []);
@@ -44,6 +45,11 @@ function OptimizerForm({ initial }: { initial: EventForm }) {
   const load = (v: EventForm) => { form.reset(v); setProblem(null); setTab("hosts"); };
   const solve = async (values: EventForm) => {
     setProblem(null);
+    if (!sharesAWord(values)) {
+      const close = closeWords(values).map((m) => `${m.spellings.join(" and ")} look like the same word. Spell them the same way.`);
+      setProblem({ title: "No host and fam share a word yet", text: ["Every plan would score 0, so there is nothing to compare. Hosts and fams match only when the word is the same.", ...close].join("\n") });
+      return;
+    }
     setRunning(true);
     const run = startSolve(values);
     job.current = run;
@@ -52,7 +58,7 @@ function OptimizerForm({ initial }: { initial: EventForm }) {
       saveSolved({ form: values, plan });
       router.push("/results/");
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : "Something went wrong. Try again.");
+      setProblem({ title: "No rotation fits these settings", text: err instanceof Error ? err.message : "Something went wrong. Try again." });
       setRunning(false);
     }
   };
@@ -98,7 +104,7 @@ function OptimizerForm({ initial }: { initial: EventForm }) {
                 <Slider aria-labelledby="rounds-label" className="py-3" min={1} max={Math.max(most, field.value)} step={1} value={[field.value]}
                   onValueChange={(v) => field.onChange(Array.isArray(v) ? v[0] : v)} />
               )} />
-              <p className="text-sm text-muted-foreground">Up to {most} with these tables, so that no pair meets twice.</p>
+              <p className="text-sm text-muted-foreground">{roundsHint(hosts.length, fams.length)}</p>
               <FieldError message={errors.rounds?.message} />
             </div>
             <ShimmerButton type="submit" disabled={running} borderRadius="10px" background="#0f766e" className="h-12 w-full text-base font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-70">
@@ -110,7 +116,7 @@ function OptimizerForm({ initial }: { initial: EventForm }) {
       </div>
 
       {problem ? (
-        <Alert variant="destructive" className="mt-6"><AlertTitle>No rotation fits these settings</AlertTitle><AlertDescription className="whitespace-pre-line">{problem}</AlertDescription></Alert>
+        <Alert variant="destructive" className="mt-6"><AlertTitle>{problem.title}</AlertTitle><AlertDescription className="whitespace-pre-line">{problem.text}</AlertDescription></Alert>
       ) : null}
       <AnimatePresence>
         {running ? <Running hosts={hosts.length} fams={fams.length} onCancel={() => { job.current?.cancel(); setRunning(false); }} /> : null}

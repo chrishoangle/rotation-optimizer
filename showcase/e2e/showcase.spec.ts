@@ -172,3 +172,11 @@ test("a solved event can be compared with a simple rotation", async ({ page }) =
   await page.getByRole("tab", { name: "The alumni dinner" }).click();
   await expect(page.getByText("I built by hand")).toBeVisible();
 });
+
+test("lists with no word in common are caught before solving", async ({ page }) => {
+  await page.goto("/optimize/");
+  for (let i = 1; i <= 10; i++) await page.getByLabel(`Fields they can talk about, row ${i}`, { exact: true }).fill("premed");
+  await page.getByRole("button", { name: "Find the best rotation" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No host and fam share a word yet" })).toContainText("pre-med and premed look like the same word");
+  await expect(page).toHaveURL(/\/optimize\/$/);
+});

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { provenOptimal, zeroSlots } from "@solver/planning";
 import type { HighsLike } from "@solver/solver";
 import { type EventForm, eventSchema, simpleRotation, solveForm } from "../src/lib/event";
+import { closeWords, otherWarnings, roundsHint, sharesAWord, weakSpots } from "../src/lib/checks";
 import site from "../../docs/site-data.json";
 import { exampleForm, handPlan, meta, optimalPlan } from "../src/lib/example";
 
@@ -84,5 +85,31 @@ describe("form checks", () => {
     expect(paths({ ...s, hosts: [{ ...s.hosts[0], name: " " }, ...s.hosts.slice(1)] })).toContain("hosts.0.name");
     expect(paths({ ...s, fams: [s.fams[0], { ...s.fams[1], name: "fam 0" }, s.fams[2]] })).toContain("fams.1.name");
     expect(paths({ ...s, rounds: 4 })).toContain("rounds");
+  });
+});
+
+describe("what the page says about the lists and the plan", () => {
+  const all = (rows: EventForm["hosts"], tags: string) => rows.map((r) => ({ ...r, tags }));
+  it("notices when no word is shared, and which spellings are close", () => {
+    expect(sharesAWord(exampleForm)).toBe(true);
+    expect(closeWords(exampleForm)).toEqual([]);
+    const typo = { ...exampleForm, hosts: all(exampleForm.hosts, "premed") };
+    expect(sharesAWord(typo)).toBe(false);
+    expect(closeWords(typo)).toEqual([{ spellings: ["pre-med", "premed"], suggestion: "premed" }]);
+  });
+  it("calls the round limit a repeat limit only when it is one", () => {
+    expect(roundsHint(10, 10)).toBe("This page plans up to 8 rounds.");
+    expect(roundsHint(8, 8)).toContain("Up to 8 with these tables");
+    expect(roundsHint(3, 2)).toContain("Up to 3 with these tables");
+  });
+  it("names the one weak fam in the example, without settings this page lacks", () => {
+    const plan = solveForm(highs, exampleForm);
+    expect(weakSpots(plan).map((w) => w.facts)).toEqual(["Public Affairs & Communications scores 8 over the night. The median fam scores 35.5. Only Admissions & Higher Ed shares an interest with them."]);
+    expect(plan.warnings.join()).toContain("No fam gets more than one weak round");
+    expect(otherWarnings(plan)).toEqual([]);
+  });
+  it("keeps the planner's other warnings", () => {
+    const plan = solveForm(highs, sized(12, 3, 2));
+    expect(otherWarnings(plan).join()).toContain("no table in any round");
   });
 });
