@@ -12,8 +12,10 @@ same host twice. Each host-group pair carries a score $s_{h,g} \in \mathbb{Z}_{\
 representing match quality. Find the rotation schedule that maximizes total
 score.
 
-For the problem to admit a feasible solution, we require $H = G$ (one host
-per group per round) and $R \leq H$ (so that no-repeat is satisfiable).
+The base model below takes $H = G$, so every seat is filled, and needs
+$R \leq H$, since a group cannot meet more than $H$ different hosts. Uneven
+counts are padded until they match, as described under
+[Uneven counts and cancellations](#uneven-counts-and-cancellations).
 
 ## Decision variables
 
@@ -306,7 +308,8 @@ sum-optimal while leaving one group with two low-scoring matches. The
 flags groups scoring below 60% of the median. In the example's optimal
 schedule with `num_workers=1`, the Public Affairs & Communications fam
 scores 8 in round 1 and 0 in round 2, for a total of 8 against a median of
-38. Only one host scores above zero with that fam, so a zero in one of its
+35.5. (The script and the planner print 38, because with an even number of fams
+they take the upper of the two middle totals.) Only one host scores above zero with that fam, so a zero in one of its
 two rounds is unavoidable.
 
 Across all fams, a counting argument gives a lower bound on zero-score
