@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PageTitle } from "@/components/page-title";
-import { REPO } from "@/components/site-chrome";
+import { REPO } from "@/lib/links";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bottleneck, meta, optimalPlan } from "@/lib/example";
 
