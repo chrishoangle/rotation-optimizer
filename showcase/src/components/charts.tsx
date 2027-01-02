@@ -1,29 +1,23 @@
-"use client";
-
-import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, XAxis, YAxis } from "recharts";
 import { pairKey, scoreMatrix } from "@solver/models";
 import type { EventPlan } from "@solver/planning";
-import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { famTotal, median } from "@/lib/event";
-
-const config = { total: { label: "Total score", color: "var(--chart-1)" } } satisfies ChartConfig;
 
 export function FamTotals({ plan }: { plan: EventPlan }) {
   const data = plan.fams.map((f) => ({ fam: f.name, total: famTotal(plan, f.groupId) })).sort((a, b) => b.total - a.total);
   const mid = median(data.map((d) => d.total));
+  const top = Math.max(1, ...data.map((d) => d.total));
   return (
     <figure>
       <figcaption className="mb-4"><h3 className="text-lg font-semibold">How well each fam did</h3><p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">Total score over the night. The line marks the median, {mid}. The best total can still leave one fam with weak matches.</p></figcaption>
-      <ChartContainer config={config} className="aspect-auto w-full" style={{ height: data.length * 38 + 34 }}>
-        <BarChart data={data} layout="vertical" margin={{ left: 0, right: 36, top: 4, bottom: 0 }} accessibilityLayer>
-          <CartesianGrid horizontal={false} />
-          <XAxis type="number" tickLine={false} axisLine={false} allowDecimals={false} />
-          <YAxis type="category" dataKey="fam" width={176} tickLine={false} axisLine={false} interval={0} />
-          <ChartTooltip cursor={{ fill: "var(--muted)" }} content={<ChartTooltipContent />} />
-          <Bar dataKey="total" fill="var(--color-total)" radius={[0, 4, 4, 0]} barSize={16} isAnimationActive={false}><LabelList dataKey="total" position="right" className="fill-foreground tabular-nums" /></Bar>
-          <ReferenceLine x={mid} stroke="var(--foreground)" strokeOpacity={0.6} />
-        </BarChart>
-      </ChartContainer>
+      <ul className="relative grid gap-3 sm:gap-2">
+        {data.map((d) => (
+          <li key={d.fam} className="grid grid-cols-[1fr_2.5rem] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[13rem_1fr_2.5rem]">
+            <span className="col-span-2 sm:col-span-1">{d.fam}</span>
+            <span aria-hidden className="relative h-4"><span data-bar className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${(d.total / top) * 100}%` }} /><span className="absolute -inset-y-1 w-0.5 bg-foreground/60" style={{ left: `${(mid / top) * 100}%` }} /></span>
+            <span className="text-right font-medium tabular-nums">{d.total}</span>
+          </li>
+        ))}
+      </ul>
     </figure>
   );
 }

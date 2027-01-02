@@ -10,7 +10,7 @@ export const MAX_TABLES = 30;
 export const MAX_ROUNDS = 8;
 export const TIME_LIMIT_S = 10;
 
-export const splitTags = (text: string) => text.split(/[,;]/).map((t) => t.trim()).filter(Boolean);
+export const splitTags = (text: string) => text.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean);
 
 const row = z.object({
   id: z.string(),
@@ -18,11 +18,11 @@ const row = z.object({
   tags: z.string().max(500, "Keep the list under 500 characters"),
 });
 
-const uniqueNames = (rows: { name: string }[], ctx: z.RefinementCtx, field: string) => {
+const uniqueNames = (rows: { name: string }[], ctx: z.RefinementCtx) => {
   const seen = new Set<string>();
   rows.forEach((r, i) => {
     const k = r.name.trim().toLowerCase();
-    if (k && seen.has(k)) ctx.addIssue({ code: "custom", path: [field, i, "name"], message: "This name is used twice" });
+    if (k && seen.has(k)) ctx.addIssue({ code: "custom", path: [i, "name"], message: "This name is used twice" });
     seen.add(k);
   });
 };
@@ -30,18 +30,24 @@ const uniqueNames = (rows: { name: string }[], ctx: z.RefinementCtx, field: stri
 export const eventSchema = z.object({
   title: z.string().trim().min(1, "Name the event").max(80, "Keep the title under 80 characters"),
   rounds: z.number().int().min(1).max(MAX_ROUNDS),
-  hosts: z.array(row).min(2, "Add at least two hosts").max(MAX_TABLES),
-  fams: z.array(row).min(2, "Add at least two fams").max(MAX_TABLES),
+  hosts: z.array(row).min(2, "Add at least two hosts").max(MAX_TABLES).superRefine(uniqueNames),
+  fams: z.array(row).min(2, "Add at least two fams").max(MAX_TABLES).superRefine(uniqueNames),
   rules: z.array(z.object({
     kind: z.enum(["must", "never"]),
     hostId: z.string(),
     famId: z.string(),
   })),
 }).superRefine((v, ctx) => {
-  uniqueNames(v.hosts, ctx, "hosts");
-  uniqueNames(v.fams, ctx, "fams");
   const most = roundLimit(v.hosts.length, v.fams.length);
   if (v.rounds > most) ctx.addIssue({ code: "custom", path: ["rounds"], message: `These tables allow at most ${most} rounds without a repeat` });
+});
+
+/** A form someone is still filling in: the right shape, with nothing required yet. */
+const draftRow = z.object({ id: z.string(), name: z.string(), tags: z.string() });
+export const draftSchema = z.object({
+  title: z.string(), rounds: z.number().int().min(1).max(MAX_ROUNDS),
+  hosts: z.array(draftRow).min(2).max(MAX_TABLES), fams: z.array(draftRow).min(2).max(MAX_TABLES),
+  rules: eventSchema.shape.rules,
 });
 
 export type EventForm = z.infer<typeof eventSchema>;

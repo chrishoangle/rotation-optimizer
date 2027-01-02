@@ -3,19 +3,17 @@
 import { useEffect, useId, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { LayoutGroup, motion } from "motion/react";
-import { explainPairing } from "@solver/explain";
-import { type EventPlan, hostName } from "@solver/planning";
+import type { EventPlan } from "@solver/planning";
+import { RoundTabs } from "@/components/schedule";
+import type { Seat } from "@/components/why";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 /** The room for one round at a time. Fams stay put and hosts slide to their next table. */
-export function Room({ plan, explain = false }: { plan: EventPlan; explain?: boolean }) {
+export function Room({ plan, onAsk }: { plan: EventPlan; onAsk?: (seat: Seat) => void }) {
   const group = useId();
   const [round, setRound] = useState(1);
   const [playing, setPlaying] = useState(false);
-  const [asked, setAsked] = useState<string | null>(null);
   const last = plan.rounds;
   useEffect(() => {
     if (!playing) return;
@@ -27,15 +25,10 @@ export function Room({ plan, explain = false }: { plan: EventPlan; explain?: boo
   }, [playing, round, last]);
 
   const resting = plan.hosts.filter((h) => plan.hostBreaks[h.hostId]?.includes(round));
-  const asking = asked ? plan.fams.find((f) => f.groupId === asked) : undefined;
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Tabs value={round} onValueChange={(v) => { setPlaying(false); setRound(Number(v)); }}>
-          <TabsList className="h-11!">
-            {Array.from({ length: last }, (_, i) => i + 1).map((r) => <TabsTrigger key={r} value={r} className="min-w-9 px-3">{last > 4 ? <><span className="sr-only">Round </span>{r}</> : `Round ${r}`}</TabsTrigger>)}
-          </TabsList>
-        </Tabs>
+        <RoundTabs rounds={last} round={round} onRound={(r) => { setPlaying(false); setRound(r); }} />
         {last > 1 ? (
           <Button type="button" variant="outline" className="h-11 px-4" onClick={() => { if (!playing) setRound(1); setPlaying(!playing); }}>
             {playing ? <Pause aria-hidden /> : <Play aria-hidden />}{playing ? "Pause" : "Play the night"}
@@ -62,27 +55,13 @@ export function Room({ plan, explain = false }: { plan: EventPlan; explain?: boo
             const box = "flex h-full w-full flex-col items-stretch justify-start rounded-xl border bg-card p-4 text-left";
             return (
               <motion.li key={f.groupId} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.04, 0.6), duration: 0.3 }}>
-                {explain ? <button type="button" onClick={() => setAsked(f.groupId)} className={cn(box, "cursor-pointer transition-colors outline-none hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50")}>{inside}<span className="sr-only">. Why this pairing?</span></button> : <div className={box}>{inside}</div>}
+                {onAsk ? <button type="button" onClick={() => onAsk({ round, famId: f.groupId })} className={cn(box, "cursor-pointer transition-colors outline-none hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50")}>{inside}<span className="sr-only">. Why this pairing?</span></button> : <div className={box}>{inside}</div>}
               </motion.li>
             );
           })}
         </ul>
       </LayoutGroup>
       {resting.length ? <p className="mt-4 text-sm text-muted-foreground">Sitting out round {round}: {resting.map((h) => h.name).join(", ")}</p> : null}
-      <Dialog open={!!asking} onOpenChange={(o) => { if (!o) setAsked(null); }}>
-        <DialogContent>
-          {asking ? <>
-            <DialogHeader><DialogTitle>Why this pairing?</DialogTitle><DialogDescription>{asking.name}, round {round}</DialogDescription></DialogHeader>
-            <div className="grid gap-3">{explainPairing(plan, round, asking.groupId).lines.map((l) => <p key={l}>{l.replace(" To insist, choose a host below.", "")}</p>)}</div>
-            <Visits plan={plan} famId={asking.groupId} />
-          </> : null}
-        </DialogContent>
-      </Dialog>
     </div>
   );
-}
-
-function Visits({ plan, famId }: { plan: EventPlan; famId: string }) {
-  const seats = plan.assignments.filter((a) => a.groupId === famId).sort((a, b) => a.round - b.round);
-  return <ul className="border-t pt-3 text-sm text-muted-foreground">{seats.map((a) => <li key={a.round}>Round {a.round}: {hostName(plan, a.hostId)}, score {a.score}</li>)}</ul>;
 }

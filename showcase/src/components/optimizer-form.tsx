@@ -3,225 +3,252 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { Controller, useFieldArray, useForm, useWatch, type FieldErrors, type UseFormReturn } from "react-hook-form";
-import { PageTitle } from "@/components/page-title";
+import { motion, AnimatePresence } from "motion/react";
+import { useForm, useWatch, type FieldErrors } from "react-hook-form";
+import { Night } from "@/components/night";
+import { type Kind, People } from "@/components/people";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ShimmerButton } from "@/components/ui/shimmer-button";
-import { Slider } from "@/components/ui/slider";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { type EventForm, MAX_TABLES, TIME_LIMIT_S, eventSchema, roundLimit } from "@/lib/event";
+import { type NearMiss, closeWords, listWords, oneSpelling, sharesAWord, unmatched } from "@/lib/checks";
+import { type EventForm, TIME_LIMIT_S, eventSchema, roundLimit } from "@/lib/event";
 import { blankForm, exampleForm } from "@/lib/example";
 import { startSolve } from "@/lib/solve";
-import { saveSolved, useSolved } from "@/lib/store";
+import { STEPS, type Step, openStep, useStep } from "@/lib/step";
+import { readDraft, saveDraft, saveSolved, useHydrated } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+const HEADINGS: Record<Step, { label: string; title: string; text?: string }> = {
+  hosts: { label: "Hosts", title: "Who is hosting?", text: "Add each host table and what they can talk about." },
+  fams: { label: "Fams", title: "Which groups are seated?", text: "A fam is a group of students who stay at one table. They match a host who uses the same word." },
+  night: { label: "The night", title: "How does the night run?" },
+};
+const same = (a: EventForm, b: EventForm) => JSON.stringify(a) === JSON.stringify(b);
 
 export function OptimizerPage() {
-  const solved = useSolved();
-  // Remounts once when the visitor's last event has been read from this tab.
-  return <OptimizerForm key={solved ? "saved" : "example"} initial={solved?.form ?? exampleForm} />;
+  const ready = useHydrated();
+  const draft = ready ? readDraft() : null;
+  const [first, setFirst] = useState<EventForm | null>();
+  // The page is built with the example in it. Only a visitor with a saved draft gets a new form, once.
+  if (ready && first === undefined) setFirst(draft);
+  return <OptimizerForm key={first ? "draft" : "example"} ready={ready && first !== undefined} initial={first ?? exampleForm} />;
 }
 
-function OptimizerForm({ initial }: { initial: EventForm }) {
+function OptimizerForm({ initial, ready }: { initial: EventForm; ready: boolean }) {
   const router = useRouter();
-  const form = useForm<EventForm>({ resolver: zodResolver(eventSchema), defaultValues: initial, mode: "onTouched" });
-  const [tab, setTab] = useState("hosts");
-  const [problem, setProblem] = useState<string | null>(null);
+  const step = useStep();
+  // Checked while typing and on Continue, not on leaving a box: an error that appears then
+  // moves the button being pressed, and the press is lost.
+  const form = useForm<EventForm>({ resolver: zodResolver(eventSchema), defaultValues: initial, mode: "onChange" });
+  const values = useWatch({ control: form.control }) as EventForm;
+  const [open, setOpen] = useState<string | null>();
+  const [target, setTarget] = useState<{ id: string } | null>(null);
+  const [problem, setProblem] = useState<{ at: Step; text?: string } | null>(null);
+  const [cleared, setCleared] = useState<EventForm | null>(null);
   const [running, setRunning] = useState(false);
   const job = useRef<{ cancel: () => void } | null>(null);
+
   useEffect(() => () => job.current?.cancel(), []);
+  // Not before the saved draft has been read, or the example would overwrite it.
+  useEffect(() => { if (ready) saveDraft(same(values, exampleForm) ? null : values); }, [values, ready]);
+  useEffect(() => { if (target) document.getElementById(target.id)?.focus(); }, [target]);
 
-  const { errors } = form.formState;
-  const [hosts, fams, rounds] = useWatch({ control: form.control, name: ["hosts", "fams", "rounds"] });
-  const most = roundLimit(hosts.length, fams.length);
+  const misses = closeWords(values);
+  // Back can change the step without going through `go`, so a problem counts only where it came up.
+  const shown = problem?.at === step ? problem : null;
+  const noMatch = !!shown && shown.text === undefined;
 
-  const load = (v: EventForm) => { form.reset(v); setProblem(null); setTab("hosts"); };
-  const solve = async (values: EventForm) => {
+  const go = (to: Step, focus?: string) => {
+    openStep(to);
     setProblem(null);
+    setOpen(undefined);
+    if (!focus) window.scrollTo(0, 0);
+    setTarget({ id: focus ?? "step-title" });
+  };
+  const openRow = (id: string | null, focus?: string) => { setOpen(id); if (focus) setTarget({ id: focus }); };
+  const load = (v: EventForm) => { form.reset(v); setCleared(same(values, exampleForm) || same(v, exampleForm) && same(values, blankForm) ? null : values); go("hosts"); };
+  const setRows = (kind: Kind, rows: EventForm[Kind]) => {
+    form.setValue(kind, rows);
+    form.clearErrors(kind);
+    const v = form.getValues();
+    const ids = new Set(rows.map((r) => r.id));
+    form.setValue("rules", v.rules.filter((r) => ids.has(kind === "hosts" ? r.hostId : r.famId)));
+    form.setValue("rounds", Math.min(v.rounds, roundLimit(v.hosts.length, v.fams.length)));
+  };
+  const fixSpelling = (miss: NearMiss) => {
+    const fixed = oneSpelling(form.getValues(), miss);
+    for (const kind of ["hosts", "fams"] as const) fixed[kind].forEach((r, i) => form.setValue(`${kind}.${i}.tags`, r.tags));
+  };
+
+  /** Opens the step and row that hold the first problem. */
+  const showErrors = (bad: FieldErrors<EventForm>) => {
+    const kind = (["hosts", "fams"] as const).find((k) => bad[k]);
+    if (!kind) return go("night", bad.title ? "title" : undefined);
+    const i = form.getValues(kind).findIndex((_, n) => bad[kind]?.[n]);
+    go(kind, `${kind}-${i}-${bad[kind]?.[i]?.name ? "name" : "tags"}`);
+    setOpen(form.getValues(`${kind}.${i}.id`));
+  };
+  const next = async () => {
+    if (step === "night") return;
+    // Errors are read from the form itself: this render's copy is from before the check.
+    if (await form.trigger(step)) go(STEPS[STEPS.indexOf(step) + 1]);
+    else showErrors({ [step]: form.control._formState.errors[step] });
+  };
+  const run = async (v: EventForm) => {
+    setProblem(null);
+    if (!sharesAWord(v)) {
+      setProblem({ at: step });
+      window.scrollTo(0, 0);
+      setTarget({ id: "step-title" });
+      return;
+    }
     setRunning(true);
-    const run = startSolve(values);
-    job.current = run;
+    const started = startSolve(v);
+    job.current = started;
     try {
-      const plan = await run.done;
-      saveSolved({ form: values, plan });
+      const plan = await started.done;
+      saveSolved({ form: v, plan });
       router.push("/results/");
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : "Something went wrong. Try again.");
+      setProblem({ at: step, text: err instanceof Error ? err.message : "Something went wrong. Try again." });
       setRunning(false);
     }
   };
-  // Opens the tab that holds the first problem. A bad title or round count is visible already.
-  const showProblem = (bad: FieldErrors<EventForm>) => { if (bad.hosts) setTab("hosts"); else if (bad.fams) setTab("fams"); };
+  const solve = () => { void form.handleSubmit(run, showErrors)(); };
+
+  const h = HEADINGS[step], at = STEPS.indexOf(step);
+  const big = "h-12 px-5 text-base";
+  const solveLabel = running ? "Solving" : "Find the best rotation";
+  // The main button of each step submits, so Enter in a field does the same thing.
+  const main = (className: string) => (
+    <Button type="submit" className={cn(big, className)} disabled={running}>{step === "night" ? solveLabel : step === "hosts" ? "Continue to fams" : "Continue to the night"}</Button>
+  );
 
   return (
-    <form onSubmit={(e) => { void form.handleSubmit(solve, showProblem)(e); }} noValidate>
-      <PageTitle title="Set up the rotation" actions={<>
-        <Button type="button" variant="outline" className="h-11 px-4" onClick={() => load(exampleForm)}>Load the example</Button>
-        <Button type="button" variant="outline" className="h-11 px-4" onClick={() => load(blankForm)}>Start blank</Button>
-      </>}>
-        <p>List who hosts and which student groups, called fams, stay seated. Hosts and fams match when they use the same word.</p>
-      </PageTitle>
+    <form noValidate className="pt-5 sm:pt-9" onSubmit={(e) => { e.preventDefault(); if (step === "night") solve(); else void next(); }}>
+      <nav aria-label="Planning steps">
+        <ol className="grid grid-cols-3 gap-1.5">
+          {STEPS.map((s, i) => (
+            <li key={s}>
+              <button type="button" aria-current={s === step ? "step" : undefined} onClick={() => go(s)}
+                className={cn("min-h-11 w-full border-t-3 pt-2 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50", i <= at && "border-primary", s === step && "font-semibold text-foreground")}>
+                {HEADINGS[s].label}{i < at ? ", done" : ""}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
-        <Card>
-          <CardContent>
-            <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-              <TabsList className="mb-4 h-11!">
-                <TabsTrigger value="hosts" className="px-3">Hosts ({hosts.length})</TabsTrigger>
-                <TabsTrigger value="fams" className="px-3">Fams ({fams.length})</TabsTrigger>
-                <TabsTrigger value="rules" className="px-3">Rules</TabsTrigger>
-              </TabsList>
-              <TabsContent value="hosts"><People form={form} kind="hosts" /></TabsContent>
-              <TabsContent value="fams"><People form={form} kind="fams" /></TabsContent>
-              <TabsContent value="rules"><Rules form={form} /></TabsContent>
-            </Tabs>
-          </CardContent>
-        </Card>
+      <div key={`${step}-${noMatch}`} className={cn(target && "animate-in duration-200 fade-in motion-reduce:animate-none")}>
+        <div className="pt-6 pb-6 sm:pt-9">
+          <h1 id="step-title" tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none sm:text-4xl">{noMatch ? "No host and fam share a word yet" : h.title}</h1>
+          <p className="mt-2 max-w-[60ch] text-muted-foreground empty:hidden">{noMatch ? "Every plan would score 0, so there is nothing to compare. Hosts and fams match only when the word is the same." : h.text}</p>
+        </div>
 
-        <Card className="lg:sticky lg:top-6">
-          <CardHeader><CardTitle>The night</CardTitle></CardHeader>
-          <CardContent className="grid gap-6">
-            <div className="grid gap-2">
-              <Label htmlFor="title">Event name</Label>
-              <Input id="title" className="h-11" aria-invalid={!!errors.title} aria-describedby="title-error" {...form.register("title")} />
-              <FieldError id="title-error" message={errors.title?.message} />
+        {noMatch ? (
+          <NoMatch values={values} misses={misses} onFix={(m) => { fixSpelling(m); go("night"); }} onCheck={go} />
+        ) : (
+          <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <div className="min-w-0">
+              {step === "hosts" ? <Saved values={values} cleared={cleared} onLoad={load} onUndo={() => { if (cleared) { form.reset(cleared); setCleared(null); setOpen(undefined); } }} /> : null}
+              {step === "night" ? <Night form={form} values={values} /> : (
+                <People key={step} form={form} kind={step} values={values} misses={misses} open={open} setOpen={openRow} setRows={setRows} fixSpelling={fixSpelling} />
+              )}
+              {shown ? <Alert variant="destructive" className="mt-6"><AlertTitle>No rotation fits these settings</AlertTitle><AlertDescription className="whitespace-pre-line">{shown.text}</AlertDescription></Alert> : null}
             </div>
-            <div className="grid gap-3">
-              <div className="flex items-baseline justify-between"><Label id="rounds-label">Rounds</Label><output className="text-2xl font-semibold tabular-nums" data-testid="rounds">{rounds}</output></div>
-              <Controller control={form.control} name="rounds" render={({ field }) => (
-                <Slider aria-labelledby="rounds-label" className="py-3" min={1} max={Math.max(most, field.value)} step={1} value={[field.value]}
-                  onValueChange={(v) => field.onChange(Array.isArray(v) ? v[0] : v)} />
-              )} />
-              <p className="text-sm text-muted-foreground">Up to {most} with these tables, so that no pair meets twice.</p>
-              <FieldError message={errors.rounds?.message} />
-            </div>
-            <ShimmerButton type="submit" disabled={running} borderRadius="10px" background="#0f766e" className="h-12 w-full text-base font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-70">
-              {running ? "Solving" : "Find the best rotation"}
-            </ShimmerButton>
-            <p className="text-sm text-muted-foreground">The solver runs on your device and stops after {TIME_LIMIT_S} seconds.</p>
-          </CardContent>
-        </Card>
+            <aside className={cn("lg:sticky lg:top-6", step !== "night" && "hidden lg:block")}>
+              <SoFar values={values} />
+              <div className="mt-5 hidden gap-3 lg:grid">
+                {main("w-full")}
+                {step === "night" ? null : <Button type="button" variant="outline" className={big} disabled={running} onClick={solve}>{solveLabel}</Button>}
+                <p className="text-sm text-muted-foreground">The solver runs on your device and stops after {TIME_LIMIT_S} seconds.</p>
+              </div>
+            </aside>
+          </div>
+        )}
       </div>
 
-      {problem ? (
-        <Alert variant="destructive" className="mt-6"><AlertTitle>No rotation fits these settings</AlertTitle><AlertDescription className="whitespace-pre-line">{problem}</AlertDescription></Alert>
-      ) : null}
+      {noMatch ? null : (
+        <div className="sticky bottom-0 z-10 -mx-4 mt-8 flex gap-2.5 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 lg:hidden">
+          {at ? <Button type="button" variant="outline" className={big} onClick={() => go(STEPS[at - 1])}>Back</Button> : null}
+          {main("flex-1")}
+        </div>
+      )}
       <AnimatePresence>
-        {running ? <Running hosts={hosts.length} fams={fams.length} onCancel={() => { job.current?.cancel(); setRunning(false); }} /> : null}
+        {running ? <Running hosts={values.hosts.length} fams={values.fams.length} onCancel={() => { job.current?.cancel(); setRunning(false); }} /> : null}
       </AnimatePresence>
     </form>
   );
 }
 
-function FieldError({ id, message }: { id?: string; message?: string }) {
-  return message ? <p id={id} role="alert" className="text-sm text-destructive">{message}</p> : null;
+/** Says whose dinner is on screen, and how to start another without losing it. */
+function Saved({ values, cleared, onLoad, onUndo }: { values: EventForm; cleared: EventForm | null; onLoad: (v: EventForm) => void; onUndo: () => void }) {
+  const link = "h-11 px-0 text-base text-primary underline underline-offset-4 hover:bg-transparent hover:text-foreground";
+  const button = (label: string, onClick: () => void) => <Button type="button" variant="ghost" className={link} onClick={onClick}>{label}</Button>;
+  const example = same(values, exampleForm);
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-x-5 text-muted-foreground">
+      <span role="status">{example ? "Showing the example dinner" : same(values, blankForm) ? "A blank dinner" : "Saved in this browser as you type"}</span>
+      {cleared ? button("Undo", onUndo) : null}
+      {example ? button("Clear and start mine", () => onLoad(blankForm)) : <>
+        {same(values, blankForm) ? null : button("Start over", () => onLoad(blankForm))}
+        {button("Load the example", () => onLoad(exampleForm))}
+      </>}
+    </div>
+  );
 }
 
-const COPY = {
-  hosts: { one: "host", name: "Host or table name", tags: "Fields they can talk about", prefix: "h", example: "pharmacy, healthcare" },
-  fams: { one: "fam", name: "Fam name", tags: "Interests", prefix: "f", example: "biology, pre-med" },
-} as const;
-
-function People({ form, kind }: { form: UseFormReturn<EventForm>; kind: "hosts" | "fams" }) {
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: kind, keyName: "key" });
-  const c = COPY[kind];
-  const errors = form.formState.errors[kind];
-  const drop = (i: number) => {
-    const id = form.getValues(`${kind}.${i}.id`);
-    remove(i);
-    form.setValue("rules", form.getValues("rules").filter((r) => (kind === "hosts" ? r.hostId : r.famId) !== id));
-    const v = form.getValues();
-    const most = roundLimit(v.hosts.length, v.fams.length);
-    if (v.rounds > most) form.setValue("rounds", most);
+function SoFar({ values }: { values: EventForm }) {
+  const { hosts, fams, rounds } = values;
+  const alone = unmatched(values);
+  const say = (names: string[], other: string) => {
+    const some = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
+    return `${listWords(some)} ${names.length === 1 ? "shares" : "share"} no word with any ${other}.`;
   };
   return (
-    <div>
-      <div aria-hidden className="hidden grid-cols-[1fr_1.7fr_44px] gap-3 pb-2 text-sm text-muted-foreground sm:grid"><span>{c.name}</span><span>{c.tags}, separated by commas</span></div>
-      <ul className="grid gap-4 sm:gap-2">
-        {fields.map((f, i) => {
-          const err = errors?.[i];
-          return (
-            <li key={f.key} className="grid grid-cols-[1fr_44px] items-start gap-2 sm:grid-cols-[1fr_1.7fr_44px] sm:gap-3">
-              <div>
-                <Input className="h-11" placeholder={c.name} aria-label={`${c.name}, row ${i + 1}`} aria-invalid={!!err?.name} aria-describedby={err?.name ? `${kind}-${i}-error` : undefined} {...form.register(`${kind}.${i}.name`)} />
-                <FieldError id={`${kind}-${i}-error`} message={err?.name?.message} />
-              </div>
-              <div className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
-                <Input className="h-11" placeholder={c.example} aria-label={`${c.tags}, row ${i + 1}`} aria-invalid={!!err?.tags} {...form.register(`${kind}.${i}.tags`)} />
-                <FieldError message={err?.tags?.message} />
-              </div>
-              <Button type="button" variant="ghost" size="icon" className="size-11 text-muted-foreground" disabled={fields.length <= 2} aria-label={`Remove ${c.one} ${i + 1}`} onClick={() => drop(i)}><Trash2 aria-hidden /></Button>
-            </li>
-          );
-        })}
-      </ul>
-      <Button type="button" variant="outline" className="mt-4 h-11 px-4" disabled={fields.length >= MAX_TABLES}
-        onClick={() => append({ id: `${c.prefix}-${crypto.randomUUID()}`, name: "", tags: "" })}><Plus aria-hidden />Add a {c.one}</Button>
-    </div>
+    <section>
+      <h2 className="hidden text-lg font-semibold lg:block">Your dinner so far</h2>
+      <p className="text-lg leading-snug lg:mt-3">{hosts.length} hosts, {fams.length} fams, and {rounds} round{rounds === 1 ? " makes" : "s make"} <strong className="font-semibold">{Math.min(hosts.length, fams.length) * rounds} conversations</strong>.</p>
+      <div className="mt-3 grid gap-2 text-muted-foreground">
+        {!alone.hosts.length && !alone.fams.length ? <p>Every host shares a word with at least one fam, and every fam with a host.</p> : <>
+          {alone.hosts.length ? <p>{say(alone.hosts, "fam")}</p> : null}
+          {alone.fams.length ? <p>{say(alone.fams, "host")}</p> : null}
+        </>}
+      </div>
+    </section>
   );
 }
 
-function Rules({ form }: { form: UseFormReturn<EventForm> }) {
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "rules", keyName: "key" });
-  const [hosts, fams] = useWatch({ control: form.control, name: ["hosts", "fams"] });
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<"must" | "never">("must");
-  const [hostId, setHost] = useState("");
-  const [famId, setFam] = useState("");
-  const name = (rows: { id: string; name: string }[], id: string) => rows.find((r) => r.id === id)?.name || "Unnamed";
-  const taken = fields.some((f) => f.hostId === hostId && f.famId === famId);
-  const pick = "h-11 w-full rounded-lg border border-input bg-card px-3 text-base sm:text-sm";
+function NoMatch({ values, misses, onFix, onCheck }: { values: EventForm; misses: NearMiss[]; onFix: (m: NearMiss) => void; onCheck: (s: Step) => void }) {
+  const say = (kind: Kind, word: string) => {
+    const n = values[kind].filter((r) => r.tags.toLowerCase().split(/[,;\n]/).some((t) => t.trim() === word)).length;
+    return n ? `${n} ${n === 1 ? kind.slice(0, -1) : kind}` : null;
+  };
   return (
-    <div>
-      <p className="max-w-[60ch] text-muted-foreground">Use a rule when you know something the interests do not show, like a mentor and student who should meet.</p>
-      {fields.length ? (
-        <ul className="mt-4 divide-y rounded-lg border">
-          {fields.map((r, i) => (
-            <li key={r.key} className="flex items-center gap-3 py-1 pr-1 pl-4">
-              <span className="flex-1 py-2">{name(hosts, r.hostId)} <Badge variant="secondary" className="mx-1">{r.kind === "must" ? "must meet" : "never meets"}</Badge> {name(fams, r.famId)}</span>
-              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={`Remove rule ${i + 1}`} onClick={() => remove(i)}><X aria-hidden /></Button>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="mt-4 rounded-lg border border-dashed p-5 text-muted-foreground">No rules yet. The solver is free to choose every pairing.</p>}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger render={<Button type="button" variant="outline" className="mt-4 h-11 px-4" />}><Plus aria-hidden />Add a rule</DialogTrigger>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Add a pairing rule</DialogTitle><DialogDescription>The solver keeps every rule, even when it lowers the score.</DialogDescription></DialogHeader>
-          <div className="grid gap-4">
-            <div className="grid gap-2"><Label htmlFor="rule-host">Host</Label><select id="rule-host" className={pick} value={hostId} onChange={(e) => setHost(e.target.value)}><option value="">Choose a host</option>{hosts.map((h) => <option key={h.id} value={h.id}>{h.name || "Unnamed"}</option>)}</select></div>
-            <div className="grid gap-2"><Label htmlFor="rule-kind">Rule</Label><select id="rule-kind" className={pick} value={kind} onChange={(e) => setKind(e.target.value as "must" | "never")}><option value="must">must meet</option><option value="never">never meets</option></select></div>
-            <div className="grid gap-2"><Label htmlFor="rule-fam">Fam</Label><select id="rule-fam" className={pick} value={famId} onChange={(e) => setFam(e.target.value)}><option value="">Choose a fam</option>{fams.map((f) => <option key={f.id} value={f.id}>{f.name || "Unnamed"}</option>)}</select></div>
-            {taken ? <p role="alert" className="text-sm text-destructive">This pair already has a rule.</p> : null}
-          </div>
-          <DialogFooter>
-            <Button type="button" className="h-11 px-4" disabled={!hostId || !famId || taken} onClick={() => { append({ kind, hostId, famId }); setHost(""); setFam(""); setOpen(false); }}>Add rule</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+    <div className="grid max-w-xl gap-6">
+      {misses.slice(0, 5).map((m) => (
+        <section key={m.suggestion} className="rounded-xl bg-warn-soft p-5">
+          <h2 className="font-semibold text-warn">These look like the same word</h2>
+          <ul className="my-4 grid gap-1">
+            {m.spellings.map((s) => <li key={s}><strong>{s}</strong><span className="text-muted-foreground">, listed by {[say("hosts", s), say("fams", s)].filter(Boolean).join(" and ")}</span></li>)}
+          </ul>
+          <Button type="button" variant="outline" className="h-12 px-5 text-base" onClick={() => onFix(m)}>Use {m.suggestion} everywhere</Button>
+        </section>
+      ))}
+      <div className="flex gap-2.5">
+        <Button type="button" variant="outline" className="h-12 flex-1 px-3 text-base" onClick={() => onCheck("hosts")}>Check the hosts</Button>
+        <Button type="button" variant="outline" className="h-12 flex-1 px-3 text-base" onClick={() => onCheck("fams")}>Check the fams</Button>
+      </div>
     </div>
   );
 }
 
-/** Shown only while the worker is really running. Small events finish before it is noticed. */
+/** Shown only while the worker is really running, and only once that has taken 0.3 seconds. */
 function Running({ hosts, fams, onCancel }: { hosts: number; fams: number; onCancel: () => void }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => { const t = setInterval(() => setSeconds((s) => s + 1), 1000); return () => clearInterval(t); }, []);
-  const n = Math.min(Math.max(hosts, fams), 10);
   return (
-    <motion.div role="status" className="fixed inset-0 z-40 grid place-items-center bg-background/85 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+    <motion.div role="status" className="fixed inset-0 z-40 grid place-items-center bg-background/85 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.15, delay: 0.3 }}>
       <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-center">
-        <div aria-hidden className="mx-auto mb-5 flex justify-center gap-2">
-          {Array.from({ length: n }, (_, i) => (
-            <motion.span key={i} className="size-3 rounded-full bg-primary" animate={{ y: [0, -10, 0], opacity: [0.4, 1, 0.4] }} transition={{ duration: 1, repeat: Infinity, delay: i * 0.08 }} />
-          ))}
-        </div>
         <p className="font-semibold">Comparing rotations for {hosts} hosts and {fams} fams</p>
         <p className="mt-1 text-sm text-muted-foreground tabular-nums" aria-hidden>{seconds} of {TIME_LIMIT_S} seconds at most</p>
         <Button type="button" variant="outline" className="mt-5 h-11 px-4" onClick={onCancel}>Stop</Button>

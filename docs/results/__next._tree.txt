@@ -1,4 +1,4 @@
-:HL["/rotation-optimizer/_next/static/chunks/1nrafusrm7l2k.css","style"]
+:HL["/rotation-optimizer/_next/static/chunks/3v-g1vg7wyvq1.css","style"]
 :HL["/rotation-optimizer/_next/static/media/73c8302d2fdfe340-s.p.30xqm3yldpj47.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/rotation-optimizer/_next/static/media/9f5be66613d9c872-s.p.27korwsf9c79u.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/rotation-optimizer/_next/static/media/ded494f396ddea9f-s.p.3j3x29wbycqkn.woff2","font",{"crossOrigin":"","type":"font/woff2"}]

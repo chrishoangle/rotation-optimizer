@@ -1,70 +1,73 @@
 import Link from "next/link";
 import { HeroRotation } from "@/components/hero-rotation";
-import { StartButton } from "@/components/start-button";
-import { Ticker } from "@/components/ticker";
 import { linkButton } from "@/lib/link-button";
 import { PLANNER } from "@/lib/links";
-import { bottleneck, meta } from "@/lib/example";
+import { meta } from "@/lib/example";
 
 const RULES = [
-  ["One table per round", "Every host sits with exactly one fam at a time, and every fam has exactly one host."],
+  ["One table per round", "Every host sits with one fam at a time, and every fam has one host."],
   ["No repeat visits", "A host never returns to the same fam. A strong match used in round 1 is gone for round 2."],
-  ["Shared interests count", "Each pairing scores by how much a host's fields overlap with what the fam wants to hear about."],
+  ["Shared interests count", "A pairing scores by how much a host's fields overlap with the fam's interests."],
 ];
+// The shadow carries the color to both edges of the window without making the page wider.
+const band = "shadow-[0_0_0_100vmax_var(--band)] [clip-path:inset(0_-100vmax)] bg-(--band)";
 
 export default function Home() {
   return (
-    <>
-      <section className="grid items-center gap-10 py-12 lg:grid-cols-[1fr_1.05fr] lg:gap-14 lg:py-16">
+    <div className="-mb-20">
+      <section className="grid items-center gap-12 py-10 lg:grid-cols-2 lg:gap-16 lg:py-14">
         <div>
-          <h1 className="text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl">Dinner rotations with proof that none score higher</h1>
-          <p className="mt-5 max-w-[58ch] text-lg text-muted-foreground">
-            Students stay at their table while alumni hosts move each round. This solver seats everyone by shared interests, never repeats a pair, and proves its plan is the best one.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <StartButton />
-            <Link href="/compare/" className={linkButton("outline", "h-12 px-5 text-base")}>See it beat my plan</Link>
+          <h1 className="text-4xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-5xl lg:text-[3.5rem]">Match alumni to student tables by shared interests</h1>
+          <p className="mt-5 max-w-[46ch] text-lg text-muted-foreground sm:text-xl">No pair meets twice, and the solver proves when no plan scores higher.</p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link href="/optimize/" className={linkButton("default", "h-12 px-5 text-base")}>Start planning</Link>
+            <Link href="/results/" className={linkButton("outline", "h-12 px-5 text-base")}>See an example schedule</Link>
           </div>
         </div>
         <HeroRotation />
       </section>
 
-      <section aria-labelledby="result" className="border-t py-14">
-        <h2 id="result" className="text-2xl font-semibold tracking-tight">I planned the real dinner by hand first</h2>
-        <p className="mt-3 max-w-[68ch] text-muted-foreground">
-          The night had <span data-k="H">{meta.H}</span> host tables, <span data-k="G">{meta.G}</span> fams, <span data-k="admits">{meta.admits}</span> admitted students, and <span data-k="R">{meta.R}</span> rounds. My rotation followed every rule. The solver found one that scores <span data-k="total_score">{meta.total_score}</span>, and its upper bound is also <span data-k="objective_bound">{meta.objective_bound}</span>, so nothing better exists.
-        </p>
-        <dl className="mt-8 grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-[1fr_1fr_1.2fr]">
-          <Stat label="My plan's match score" value={meta.hand_total} note={`${meta.hand_zeros} pairings share no interest`} />
-          <Stat label="The solver's match score" value={meta.total_score} note={`${meta.solver_zeros} pairings share no interest`} strong />
-          <div className="bg-card p-6">
-            <dt className="text-sm text-muted-foreground">Why {meta.min_zero_slots} are left</dt>
-            <dd className="mt-2">{bottleneck.fams.length} fams need {bottleneck.demand} matching visits, and the hosts who match them can only make {bottleneck.capacity}. <Link href="/about/#forced" className="text-primary underline underline-offset-4">Read the short proof</Link></dd>
+      <section aria-labelledby="result" className={`${band} [--band:var(--card)]`}>
+        <div className="grid items-center gap-10 py-14 lg:grid-cols-2 lg:gap-16 lg:py-18">
+          <div>
+            <h2 id="result" className="text-3xl font-semibold tracking-tight text-balance">I planned the real dinner by hand first</h2>
+            <p className="mt-3 max-w-[56ch] text-muted-foreground">
+              It had <span data-k="H">{meta.H}</span> host tables, <span data-k="G">{meta.G}</span> fams, <span data-k="admits">{meta.admits}</span> admitted students, and <span data-k="R">{meta.R}</span> rounds. My plan followed every rule. The solver found a better one.
+            </p>
+            <Link href="/compare/" className="mt-3 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Compare the two plans</Link>
           </div>
-        </dl>
+          <dl className="flex gap-10 sm:gap-14">
+            <Score label="My match score" k="hand_total" value={meta.hand_total} none={meta.hand_zeros} />
+            <Score label="The solver's" k="total_score" value={meta.total_score} none={meta.solver_zeros} strong />
+          </dl>
+        </div>
       </section>
 
-      <section aria-labelledby="rules" className="border-t py-14">
+      <section aria-labelledby="rules" className="py-14 lg:py-18">
         <h2 id="rules" className="text-2xl font-semibold tracking-tight">What the solver has to respect</h2>
-        <dl className="mt-8 grid gap-8 md:grid-cols-3">
-          {RULES.map(([t, d]) => <div key={t}><dt className="font-semibold">{t}</dt><dd className="mt-2 text-muted-foreground">{d}</dd></div>)}
+        <dl className="mt-7 grid gap-8 md:grid-cols-3">
+          {RULES.map(([t, d]) => <div key={t}><dt className="font-semibold">{t}</dt><dd className="mt-1.5 text-muted-foreground">{d}</dd></div>)}
         </dl>
       </section>
 
-      <section aria-labelledby="planner" className="rounded-xl border bg-card p-6 sm:p-8">
-        <h2 id="planner" className="text-xl font-semibold tracking-tight">Running a real event?</h2>
-        <p className="mt-2 max-w-[68ch] text-muted-foreground">The full planner prints seating charts and host cards, runs the clock on the night, and updates the plan when someone cancels.</p>
-        <a href={PLANNER} className={linkButton("outline", "mt-5 h-11 px-4")}>Open the dinner planner</a>
+      <section aria-labelledby="planner" className={`${band} text-accent-foreground [--band:var(--accent)]`}>
+        <div className="flex flex-col gap-5 py-10 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 id="planner" className="text-2xl font-semibold tracking-tight text-foreground">Running a real event?</h2>
+            <p className="mt-2 max-w-[60ch]">The full planner prints seating charts and host cards, runs the clock on the night, and updates the plan when someone cancels.</p>
+          </div>
+          <a href={PLANNER} className={linkButton("outline", "h-12 self-start px-5 text-base text-foreground md:self-auto")}>Open the dinner planner</a>
+        </div>
       </section>
-    </>
+    </div>
   );
 }
 
-function Stat({ label, value, note, strong }: { label: string; value: number; note: string; strong?: boolean }) {
+function Score({ label, k, value, none, strong }: { label: string; k: string; value: number; none: number; strong?: boolean }) {
   return (
-    <div className="bg-card p-6">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd><Ticker value={value} className={`mt-1 block text-5xl font-semibold ${strong ? "text-primary" : ""}`} /><span className="mt-2 block text-sm text-muted-foreground">{note}</span></dd>
+    <div>
+      <dt>{label}</dt>
+      <dd><span data-k={k} className={`block text-7xl leading-none font-semibold tracking-tight tabular-nums sm:text-8xl ${strong ? "text-primary" : ""}`}>{value}</span><span className="mt-3 block text-muted-foreground">{none} pairings share nothing</span></dd>
     </div>
   );
 }

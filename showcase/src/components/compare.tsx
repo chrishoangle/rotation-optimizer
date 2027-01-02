@@ -5,7 +5,6 @@ import { motion } from "motion/react";
 import { type EventPlan, zeroSlots } from "@solver/planning";
 import { PageTitle } from "@/components/page-title";
 import { Room } from "@/components/room";
-import { Ticker } from "@/components/ticker";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { famTotal, simpleRotation } from "@/lib/event";
@@ -15,12 +14,11 @@ import { useSolved } from "@/lib/store";
 export function ComparePage() {
   const solved = useSolved();
   const [source, setSource] = useState<"mine" | "example" | null>(null);
-  if (solved === undefined) return <div className="min-h-[70vh]" aria-busy="true" />;
   const mine = !!solved && source !== "example";
   const after = mine ? solved.plan : optimalPlan;
   const before = mine ? simpleRotation(solved.plan) : handPlan;
   return (
-    <div>
+    <div data-example={solved === undefined || undefined}>
       <PageTitle title="Before and after" actions={solved ? (
         <Tabs value={mine ? "mine" : "example"} onValueChange={(v) => setSource(v as "mine" | "example")}>
           <TabsList className="h-11!" aria-label="Which event to compare"><TabsTrigger value="mine" className="px-3">Your event</TabsTrigger><TabsTrigger value="example" className="px-3">{EXAMPLE_TITLE}</TabsTrigger></TabsList>
@@ -66,7 +64,7 @@ function Comparison({ before, after }: { before: EventPlan; after: EventPlan }) 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : "0");
 
 function Total({ label, value, note, strong }: { label: string; value: number; note: string; strong?: boolean }) {
-  return <div className="bg-card p-6"><dt className="text-sm text-muted-foreground">{label}</dt><dd><Ticker value={value} className={`mt-1 block text-5xl font-semibold ${strong ? "text-primary" : ""}`} /><span className="mt-2 block text-sm text-muted-foreground">{note}</span></dd></div>;
+  return <div className="bg-card p-6"><dt className="text-sm text-muted-foreground">{label}</dt><dd><span className={`mt-1 block text-5xl font-semibold tracking-tight tabular-nums ${strong ? "text-primary" : ""}`}>{value}</span><span className="mt-2 block text-sm text-muted-foreground">{note}</span></dd></div>;
 }
 
 /** One row per fam: grey dot before, teal dot after, with the numbers beside them. */
