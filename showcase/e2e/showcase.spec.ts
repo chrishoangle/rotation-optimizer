@@ -37,14 +37,18 @@ const paste = async (page: Page, text: string, how = "Replace the list") => {
   await main(page, how);
 };
 
-test("the landing page explains the project and leads to the optimizer", async ({ page }) => {
+test("the landing page says what it does and leads to planning", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("proof that none score higher");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Match alumni to student tables by shared interests");
+  await expect(page.locator('[data-k="hand_total"]')).toHaveText("309");
   await expect(page.locator('[data-k="total_score"]')).toHaveText("341");
+  const line = page.locator("figure svg path").first();
+  const before = await line.getAttribute("d");
   await expect(page.getByText("Round 1 has none.")).toBeVisible();
   await page.getByRole("tab", { name: "Round 2" }).click();
   await expect(page.getByText("Round 2 has 2.")).toBeVisible();
-  await page.getByRole("button", { name: "Try the optimizer" }).click();
+  await expect.poll(() => line.getAttribute("d")).not.toBe(before);
+  await page.getByRole("link", { name: "Start planning" }).click();
   await expect(page).toHaveURL(/\/optimize\/$/);
 });
 
