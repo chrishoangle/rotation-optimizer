@@ -5,13 +5,10 @@ import { usePathname } from "next/navigation";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
+import { PLANNER, REPO } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
 const NAV = [["/optimize/", "Optimize"], ["/results/", "Results"], ["/compare/", "Compare"], ["/about/", "About"]] as const;
-export const REPO = "https://github.com/chrishoangle/rotation-optimizer";
-// The planner is served beside this site: at /app/ on Pages, and from a local copy everywhere else.
-const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-export const PLANNER = BASE ? `${BASE}/app/` : "/app/index.html";
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();

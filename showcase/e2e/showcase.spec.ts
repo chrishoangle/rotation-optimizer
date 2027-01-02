@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { REPO } from "../src/lib/links";
 
 // Every test also fails on a page error, a console error, or a missing file.
 test.beforeEach(async ({ page }) => {
@@ -45,6 +47,22 @@ for (const path of ["/", "/optimize/", "/results/", "/compare/", "/about/"]) {
     await expect(page.locator("html")).toHaveClass(/dark/);
   });
 }
+
+test("every link goes somewhere", async ({ page, request }) => {
+  for (const path of ["/", "/optimize/", "/results/", "/compare/", "/about/"]) {
+    await page.goto(path);
+    for (const href of await page.locator("a").evaluateAll((all) => all.map((a) => a.getAttribute("href") ?? ""))) {
+      const where = `${path} links to ${href}`;
+      if (href.startsWith("#")) await expect(page.locator(href), where).toHaveCount(1);
+      // Files on GitHub are checked in this checkout, so the test needs no network.
+      else if (href.startsWith(`${REPO}/blob/main/`)) expect(existsSync(`../${href.slice(`${REPO}/blob/main/`.length)}`), where).toBe(true);
+      else if (href !== REPO) {
+        expect(href, where).toMatch(/^\//);
+        expect((await request.get(href)).status(), where).toBe(200);
+      }
+    }
+  }
+});
 
 test("the example solves in the browser and reaches the proven best score", async ({ page }) => {
   await page.goto("/optimize/");

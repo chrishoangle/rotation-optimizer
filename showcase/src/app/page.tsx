@@ -3,7 +3,7 @@ import { HeroRotation } from "@/components/hero-rotation";
 import { StartButton } from "@/components/start-button";
 import { Ticker } from "@/components/ticker";
 import { linkButton } from "@/lib/link-button";
-import { PLANNER } from "@/components/site-chrome";
+import { PLANNER } from "@/lib/links";
 import { bottleneck, meta } from "@/lib/example";
 
 const RULES = [
